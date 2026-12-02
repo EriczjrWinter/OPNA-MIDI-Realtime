@@ -27,7 +27,7 @@ OPN モードは汎用の 3 FM + 3 SSG と GBGM 由来のプロファイルで�
 | `opn` | Yamaha YM2608 の 3 FM + 3 SSG | Yamaha | 本プロジェクトの汎用プロファイル |
 
 - `fmgen` / `core/necopna_fmgen.dll`：**cisc**、`core/LICENSE-fmgen.txt` を参照。
-- WOPN 形式：**Witaly Novichkov (Wohlstand)**、libOPNMIDI / OPN2BankEditor。
+- WOPN 形式：**Vitaliy Novichkov (Wohlstand)**、libOPNMIDI / OPN2BankEditor。
 - リバース資料は [necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) と
   [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers) にあります。
 - 本リポジトリはレジスタデータと再実装コードのみを含み、原ドライバ、WOPN 音色庫、

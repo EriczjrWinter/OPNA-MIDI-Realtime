@@ -27,7 +27,7 @@ OPN mode keeps a generic 3 FM + 3 SSG voice layout and a GBGM-derived profile.
 | `opn` | Yamaha YM2608 (OPNA/OPN), 3 FM + 3 SSG | Yamaha | generic profile in this project |
 
 - `fmgen` / `core/necopna_fmgen.dll`: **cisc**; see `core/LICENSE-fmgen.txt`.
-- WOPN format and bank layout: **Witaly Novichkov (Wohlstand)**, libOPNMIDI / OPN2BankEditor.
+- WOPN format and bank layout: **Vitaliy Novichkov (Wohlstand)**, libOPNMIDI / OPN2BankEditor.
 - The reverse-engineering documents and tables are maintained in
   [necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) and
   [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers).

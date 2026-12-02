@@ -169,14 +169,21 @@ OPNA SSG: `f = 2 MHz / (16 × TP)`，A4 TP = 284；`TP = 0` 按 4096。
 - 单芯片，ch0-2 FM、ch3-5 SSG、ch9 SSG 鼓；
 - SSG 的 16 位电平每 tick 按 0x280/0xB0/0x3000 衰减，note-off 后不会一直响；
 - 鼓包络按力度分档，扫频增量按有符号字节，每 tick 先推进段再扫频；
+- 颤音表按 signed 8-bit（`255 = -1`）；SSG 相位走过 attack/sustain；
+  SSG note-on 写 `s.prog`；`pitch_off` 按 signed（SSG ×4）；
+- 鼓播放时不冻结 SSG A，只跳过 `_ssg_apply(5)` 的下发，和驱动一致；
 - 弯音只存 `0x21AB`，fnum 在 tick 边界由 INT14 重算；
 - 重触发先 key off；`_write_tl` 在 vol=0 时仍衰减；CC120/123 按真实音高释放；
 - 音高 block ≥ 8 整体降八度，不写非法 block；
 - 默认关闭通道规划（ch6-8 没有槽位，驱动原本就丢弃 ch6-8/10-15）；
   需要补齐时用 `--remap`；
 - 鼓走 SSG A，和 ch5 旋律冲突是硬件限制；
-- tick 率由宿主决定：5.mid 3120 Hz，Z1BG05 53.8 Hz，Z2BOS 105 Hz；
-  CLI 用 `--gbgm-tick-hz` 指定，0 = 默认 3120。
+- tick 率由宿主决定，默认按曲子第一个 tempo/division **自动**：
+  5.mid 3120 Hz，Z1BG05 112 Hz，Z2BG11 105.6 Hz，Z2BOS 105 Hz；
+  CLI 用 `--gbgm-tick-hz` 指定，0 = 自动。
+
+参考忠实档寄存器对拍在颤音/相位/program 修复后从 **339 条**提升到 **6667 条**
+（`GBGM-SSG-DRUM-REPORT.md`）。
 
 开关默认：`gm_extras=开`、`fix_retrigger=开`、`remap_channels=关`、`fix_drum_map=关`。
 
@@ -193,9 +200,11 @@ OPNA SSG: `f = 2 MHz / (16 × TP)`，A4 TP = 284；`TP = 0` 按 4096。
 | `ibgm` 原生 + SSG 鼓 | 5710 | 643 |
 | `ibgm.py` 参考实现 + RHY | 5331 | 1787 |
 | `necopn` 完整 NecopnSystem | 4806 | 490 |
-| `gbgm` 原生 + SSG 鼓 | 6831 | 5031 |
-| `gbgm.py` 参考实现 | 6834 | 5360 |
-| `Z1BG05` 53.8 Hz，5 秒 | 6248 | 922 |
+| `gbgm` 原生 + SSG 鼓 | 6049 | 818 |
+| `gbgm.py` 参考实现 | 6024 | 707 |
+| `Z1BG05` 112 Hz，5 秒 | 6248 | 930 |
+| `Z2BG11` 105.6 Hz（自动），全曲 | 9934 | 1436 |
+| `Z2BG11` 参考 | 9209 | 1421.4 |
 | `PGF_03` 修复版 IBGM 10 秒 | 32720 | 8217 |
 | `PGF_03` fixed `ibgm.py` 参考 | 32768 | 7620 |
 | `06 Access` 60 秒，默认 vs `--faithful` | 后半段默认明显更满 |
@@ -212,3 +221,4 @@ OPNA SSG: `f = 2 MHz / (16 × TP)`，A4 TP = 284；`TP = 0` 按 4096。
 
 代码 MIT；fmgen 见 `core/LICENSE-fmgen.txt`；IBGM 驱动逆向代码来自
 `pc98-midi-drivers`，按其许可使用。WOPN、RHY 和 FM 鼓数据由用户自备。
+

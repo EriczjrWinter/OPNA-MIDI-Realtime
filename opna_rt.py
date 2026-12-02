@@ -18,7 +18,7 @@ from necopn_base import TICK_HZ  # noqa: E402
 from necopn_core import YmfmCore  # noqa: E402
 from profiles import PROFILES  # noqa: E402
 from rhythm import Rhythm  # noqa: E402
-from smf import parse_smf  # noqa: E402
+from smf import parse_smf, first_tempo  # noqa: E402
 from ssg import Ssg3  # noqa: E402
 
 
@@ -113,11 +113,12 @@ def main(argv=None) -> int:
     ap.add_argument("--ibgm-ssg-drums", action="store_true",
                     help="IBGM: force the old SSG-drum fallback instead of RHY")
     ap.add_argument("--gbgm-tick-hz", type=float, default=0.0,
-                    help="GBGM host tick rate; 0 = default 3120; Z1BG05 ≈ 53.8")
+                    help="GBGM host tick rate; 0 = auto from first tempo/division")
     ap.add_argument("--remap", action="store_true",
                     help="IBGM/GBGM: enable overflow-channel remapping")
     ap.add_argument("--drum-atten-db", type=float, default=0.0)
-    ap.add_argument("--clock", type=int, default=8_000_000)
+    ap.add_argument("--clock", type=int, default=0,
+                    help="chip clock; 0 = 7,987,200 for gbgm, 8,000,000 otherwise")
     ap.add_argument("--tail", type=float, default=1.0)
     ap.add_argument("--duration", type=float, default=None)
     ap.add_argument("--list", action="store_true")
@@ -149,7 +150,9 @@ def main(argv=None) -> int:
         print("WOPN 里没有 melodic bank", file=sys.stderr)
         return 2
 
-    core = YmfmCore(clock=args.clock, rhythm_rom=args.rhythm_dir or None)
+    core = YmfmCore(clock=(args.clock or (7_987_200 if args.profile == "gbgm"
+                                           else 8_000_000)),
+                    rhythm_rom=args.rhythm_dir or None)
     init_core(core)
     rhythm = Rhythm(core, args.drum_atten_db) if args.rhythm_dir else None
     ssg = Ssg3(core, args.ssg_atten_db,
@@ -175,6 +178,8 @@ def main(argv=None) -> int:
         total_sec = min(total_sec, float(args.duration))
     if hasattr(profile, "set_events"):
         profile.set_events(events, _tpq)
+    if args.profile == "gbgm" and args.gbgm_tick_hz <= 0:
+        profile.tick_hz = 1_000_000.0 * _tpq / max(first_tempo(), 1)
 
     print(f"banks: {len(banks.melodic)} melodic / {len(banks.percussive)} percussive")
     print(f"profile: {args.profile}  chip={args.chip_mode}  "

@@ -24,7 +24,9 @@ class GbgmProfile:
         p.regs = {}
         p.cur_tick = 0
         p.chmap = {}
-        p.bend_on_tick = True
+        # Match the reference model: bend is applied immediately unless
+        # bend_on_tick is explicitly enabled.
+        p.bend_on_tick = False
         p._bend_dirty = set()
         for reg, val in p.preamble:
             p._w(reg, val)

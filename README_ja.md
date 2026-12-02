@@ -148,12 +148,19 @@ PCEPSG-RT の `divider_for_note()` と同じ考え方です。
 - 1 チップ：ch0-2 FM、ch3-5 SSG、ch9 SSG ドラム；
 - SSG の 16 ビットレベルは毎 tick 0x280/0xB0/0x3000 で減衰；
 - ドラム包絡はベロシティで段階変化、掃引増分は符号付き、毎 tick 先にセグメントを進める；
+- ビブラートは signed 8-bit（`255 = -1`）、SSG 位相は attack/sustain を進む；
+  SSG スロットは note-on で `s.prog` を設定、`pitch_off` は signed（SSG は x4）；
+- ドラム再生中も SSG A を凍結せず、`_ssg_apply(5)` の下发だけをスキップ（ドライバ通り）；
 - ピッチベンドは値を保存し、次の INT14 tick で反映；
 - 再トリガは key-off、`_write_tl` は vol=0 でも減衰、CC120/123 は実音で解放；
 - block >= 8 は 1 オクターブ下げる；
 - チャンネル再マップは既定オフ（ch6-8 にスロットなし、ch6-8 と ch10-15 が溢れ）；
-- tick レートはホスト指定：5.mid 3120 Hz、Z1BG05 53.8 Hz、Z2BOS 105 Hz；
-  CLI `--gbgm-tick-hz`、0 で既定 3120。
+- tick レートはホスト指定で、既定は曲の最初の tempo/division から **自動**：
+  5.mid 3120 Hz、Z1BG05 112 Hz、Z2BG11 105.6 Hz、Z2BOS 105 Hz；
+  CLI `--gbgm-tick-hz`、0 で自動。
+
+参考の faithful レジスタ対比は、ビブラート/位相/program 修正後 **339 → 6667** 条一致
+（`GBGM-SSG-DRUM-REPORT.md`）。
 
 レンダリングは fmgen のネイティブ `clock/144 = 55555 Hz` で生成し、
 48 kHz / 44.1 kHz へリサンプルします。44.1 kHz で直接生成すると
@@ -165,8 +172,9 @@ PCEPSG-RT の `divider_for_note()` と同じ考え方です。
 - 参考モデルはデュアルポート / ストレステストも通過。
 - `06 Access` 60 秒：8539 / 1640。
 - `PGF_03` 10 秒：32720 / 8217。
-- `Z1BG05` 53.8 Hz、5 秒：6248 / 922。
-- 5.mid：IBGM 5345 / 1806、GBGM 6831 / 5031。
+- `Z1BG05` 112 Hz、5 秒：6248 / 930。
+- `Z2BG11` 105.6 Hz（自動）、全曲：9934 / 1436（参考 9209 / 1421.4）。
+- 5.mid：IBGM 5345 / 1806、GBGM 6049 / 818（参考 6024 / 707）。
 - XENON_17 の `--remap` on/off は MD5 同一（ch0-9 のみの曲）。
 
 ## 制限
@@ -183,3 +191,4 @@ WOPN 形式は Wohlstand / libOPNMIDI。NECOPN と IBGM/GBGM のモデルは
 [necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) と
 [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers) に基づきます。
 WOPN 音色庫、RHY サンプル、FM ドラムデータは同梱しません。
+

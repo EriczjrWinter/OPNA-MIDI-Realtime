@@ -467,6 +467,7 @@ class GbgmPlayer:
         s.vel = vel
         s.level = (vel & 0xFF) << 8        # [si+5..6]：高字节 = 力度
         s.note_byte = self._note_byte_ssg(note)
+        s.prog = self.midi[ch].prog & 0x7F      # 0x36FA-0x36FD：slot+1 = program
         s.phase = 0
         s.pitch_off = 0
         tone = self._ssg_tone(ch)
@@ -644,7 +645,8 @@ class GbgmPlayer:
 
     # -- INT 14 引擎（0x2A95，和 IBGM 的是同一套）---------------------------
     def _vib(self, ph, idx):
-        v = self.vibrato[(ph - 0x30) % 12]
+        """0x219B 表存的是原始字节，**用到时才符号扩展**（FM 0x2D74 / SSG 0x2E70 都是 cwde）。"""
+        v = self._s8(self.vibrato[(ph - 0x30) % 12])
         return -v if (idx & 1) else v
 
     def _int14(self):
@@ -679,12 +681,16 @@ class GbgmPlayer:
             elif ph <= 8:
                 s.level = max(0, s.level - 0x280)
                 s.pitch_off = 0
+                ph += 1                      # 0x2B4E → 0x2B9F：这条分支也 inc
+                if ph == 0x3C:
+                    ph = 0x30
+                s.phase = ph
             else:
                 if decay:
                     s.level = max(0, s.level - 0xB0)
                     s.pitch_off = 0
                 elif ph >= 0x30:
-                    s.pitch_off = self._vib(ph, k) & 0xFF
+                    s.pitch_off = self._vib(ph, k)
                 ph += 1
                 if ph == 0x3C:
                     ph = 0x30
@@ -874,8 +880,9 @@ def main():
         clock = int(round(args.clock or 7_987_200))
         path, r = rt.render(events, args.out, clock=clock)
         print('→ %s（%d Hz，时钟 %d，%.2f 秒，单颗 OPN 模型）'
-              % (path, r.rate, clock, len(r.pcm) / 4 / r.rate))
+              % (path, r.rate, clock, len(r.pcm) / 4 / (r.native or r.rate)))
 
 
 if __name__ == '__main__':
     main()
+

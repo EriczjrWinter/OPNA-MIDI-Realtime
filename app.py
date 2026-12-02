@@ -386,6 +386,7 @@ class App:
                 drum_atten_db=24.0 - float(self.drum_atten_var.get()),
                 master_gain_db=float(self.master_var.get()),
                 volume=float(self.volume_var.get()),
+                clock=(7_987_200 if p == "gbgm" else 8_000_000),
                 device=self._current_device(), loop=self.loop_var.get(),
             )
         except ValueError as e:

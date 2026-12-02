@@ -16,7 +16,7 @@ from opna_rt import init_core
 from profiles import PROFILES
 from rhythm import Rhythm
 from rt_engine import Engine, Renderer, Resampler, Ticker
-from smf import parse_smf
+from smf import parse_smf, first_tempo
 from ssg import Ssg3
 
 
@@ -66,6 +66,7 @@ class Session:
         data = open(cfg.midi, "rb").read()
         events, _tpq, total = parse_smf(data)
         self.tpq = _tpq
+        self.first_tempo = first_tempo()
         if cfg.duration:
             events = [e for e in events if e.t <= cfg.duration]
             total = min(total, float(cfg.duration))
@@ -73,7 +74,16 @@ class Session:
         self.total_sec = total
         if hasattr(self.profile, "set_events"):
             self.profile.set_events(self.events, self.tpq)
+        self._apply_gbgm_auto_tick()
         self._make_renderer()
+
+    def _apply_gbgm_auto_tick(self) -> None:
+        if self.cfg.profile != "gbgm" or self.cfg.gbgm_tick_hz > 0:
+            return
+        tempo = int(getattr(self, "first_tempo", 500_000) or 500_000)
+        tpq = int(getattr(self, "tpq", 480) or 480)
+        if tempo > 0 and tpq > 0:
+            self.profile.tick_hz = 1_000_000.0 * tpq / tempo
 
     def _build_runtime(self) -> None:
         cfg = self.cfg
@@ -99,6 +109,7 @@ class Session:
                                          self.ssg, **kwargs)
         if hasattr(self, "events") and hasattr(self.profile, "set_events"):
             self.profile.set_events(self.events, getattr(self, "tpq", 480))
+        self._apply_gbgm_auto_tick()
 
     def _reset_runtime(self) -> None:
         try:

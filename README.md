@@ -174,12 +174,19 @@ The mapping follows PCEPSG-RT's `divider_for_note()`.
 - one chip: ch0-2 FM, ch3-5 SSG, ch9 SSG drums;
 - SSG 16-bit level decays by 0x280/0xB0/0x3000 per tick, so SSG notes stop;
 - drum envelope is velocity-scaled; sweep increment is signed; segment advances before sweep;
+- vibrato is signed 8-bit (`255 = -1`); SSG phase advances through attack/sustain;
+  SSG slots set `s.prog` on note-on; `pitch_off` is signed (SSG x4);
+- SSG A is not frozen while drums play; only `_ssg_apply(5)` is skipped, matching the driver;
 - pitch bend is stored and applied at the next INT14 tick;
 - retrigger key-off; `_write_tl` attenuates at vol=0; CC120/123 release by real note;
 - block >= 8 is transposed down an octave;
 - channel remap is off by default (ch6-8 have no slot; ch6-8 and ch10-15 are overflow);
-- tick rate is host-controlled: 5.mid 3120 Hz, Z1BG05 53.8 Hz, Z2BOS 105 Hz;
-  CLI `--gbgm-tick-hz`, 0 = default 3120.
+- tick rate is host-controlled and defaults to **auto** from the song's first
+  tempo/division: 5.mid 3120 Hz, Z1BG05 112 Hz, Z2BG11 105.6 Hz, Z2BOS 105 Hz;
+  CLI `--gbgm-tick-hz`, 0 = auto.
+
+The reference faithful register comparison now matches **339 → 6667** entries after the
+vibrato/phase/program fixes (`GBGM-SSG-DRUM-REPORT.md`).
 
 Renderer sampling uses the fmgen native rate (`clock/144 = 55555 Hz`) and
 resamples to 48 kHz / 44.1 kHz. Generating at 44.1 kHz directly would detune
@@ -191,8 +198,9 @@ everything by four semitones.
 - The reference model passed dual-port and stress tests.
 - `06 Access` 60 s: 8539 / 1640.
 - `PGF_03` 10 s: 32720 / 8217.
-- `Z1BG05` at 53.8 Hz, 5 s: 6248 / 922.
-- 5.mid: IBGM 5345 / 1806; GBGM 6831 / 5031.
+- `Z1BG05` at 112 Hz, 5 s: 6248 / 930.
+- `Z2BG11` at 105.6 Hz (auto), full: 9934 / 1436 (reference 9209 / 1421.4).
+- 5.mid: IBGM 5345 / 1806; GBGM 6049 / 818 (reference 6024 / 707).
 - XENON_17 with and without `--remap`: MD5 identical (ch0-9 only).
 
 ## Limitations
@@ -209,3 +217,4 @@ Wohlstand / libOPNMIDI. NECOPN and IBGM/GBGM models come from
 [necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) and
 [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers).
 WOPN banks, RHY samples and FM drum data are not included.
+

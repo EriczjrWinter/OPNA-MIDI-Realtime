@@ -7,6 +7,14 @@ from dataclasses import dataclass
 from typing import List, Tuple
 
 
+_LAST_FIRST_TEMPO = 500_000
+
+
+def first_tempo() -> int:
+    """First tempo (us/quarter) from the last parse_smf() call."""
+    return _LAST_FIRST_TEMPO
+
+
 @dataclass
 class Event:
     t: float
@@ -159,6 +167,8 @@ def parse_smf(data: bytes, debug: bool = False) -> Tuple[List[Event], int, int]:
     tempo_map.sort()
     if tempo_map[0][0] > 0:
         tempo_map.insert(0, (0, 500000))
+    global _LAST_FIRST_TEMPO
+    _LAST_FIRST_TEMPO = int(tempo_map[0][1])
 
     def tick_to_sec(t: int) -> float:
         sec = 0.0

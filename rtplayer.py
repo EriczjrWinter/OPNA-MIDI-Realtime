@@ -26,7 +26,7 @@ def parse_args(argv=None):
     ap.add_argument("--ibgm-ssg-drums", action="store_true",
                     help="IBGM: force SSG-drum fallback instead of RHY")
     ap.add_argument("--gbgm-tick-hz", type=float, default=0.0,
-                    help="GBGM host tick rate; 0 = default 3120")
+                    help="GBGM host tick rate; 0 = auto from first tempo/division")
     ap.add_argument("--remap", action="store_true",
                     help="IBGM/GBGM: enable overflow-channel remapping")
     ap.add_argument("--drum-atten-db", type=float, default=0.0)
@@ -65,6 +65,7 @@ def make_session(args) -> Session:
         remap=args.remap,
         drum_atten_db=args.drum_atten_db,
         master_gain_db=args.master_gain_db, volume=args.volume,
+        clock=(7_987_200 if args.profile == "gbgm" else 8_000_000),
         device=args.device, blocksize=args.blocksize, sr_out=args.sr,
         tail=args.tail, loop=args.loop, duration=args.duration,
     )

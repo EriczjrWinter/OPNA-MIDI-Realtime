@@ -27,7 +27,7 @@ OPNA 的 NECOPN / IBGM 不再依赖 WOPN。
 | `opn` | Yamaha YM2608 (OPNA/OPN) 的 3 FM + 3 SSG 通用形态 | Yamaha | 本项目通用 profile |
 
 - `fmgen` / `core/necopna_fmgen.dll`：**cisc**，条款见 `core/LICENSE-fmgen.txt`。
-- WOPN 格式与解析思路来自 **Witaly Novichkov (Wohlstand)** 的 libOPNMIDI / OPN2BankEditor。
+- WOPN 格式与解析思路来自 **Vitaliy Novichkov (Wohlstand)** 的 libOPNMIDI / OPN2BankEditor。
 - `NECOPN.DRV`、`IBGM.EXE`、`GBGM.EXE` 的逆向文档与表由 [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers) /
   [necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) 项目整理；
   本项目只带寄存器参数和复刻代码，不带原驱动、WOPN 音色库或 RHY 采样。

@@ -1,0 +1,21 @@
+{
+ "midi": "D:/music/90S Galgame music/恋ようび/M12.mid",
+ "wopn": "D:/Foobar2000/soundfont/IBGM_GM.WOPN",
+ "drum_wopn": "",
+ "rhythm_dir": "D:/music/OPNA-RT/RHY",
+ "profile": "ibgm",
+ "chip_mode": "opna",
+ "drum_engine": "rhy",
+ "ssg_channels": "3,4,5",
+ "ssg_atten_db": 2.625,
+ "ssg_drum_atten_db": 0.0,
+ "drum_atten_db": 0.0,
+ "bank_gain_db": -0.25,
+ "master_gain_db": -6.0,
+ "volume": 4.0,
+ "loop": true,
+ "lang": "zh",
+ "ibgm_rhy": true,
+ "remap": true,
+ "device_index": 0
+}

@@ -1,0 +1,211 @@
+# OPNA-RT
+
+[English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md)
+
+A software player for the Yamaha YM2608 (OPNA) and OPN family. OPNA modes use
+faithful reimplementations of two PC-98 drivers: **NECOPN** and **IBGM**.
+OPN mode keeps a generic 3 FM + 3 SSG voice layout and a GBGM-derived profile.
+
+## Profiles
+
+| Profile | Chip | Voices | WOPN | RHY | SSG |
+|---|---|---|---|---|---|
+| `necopn` | OPNA | 6 FM + native RHY | no (built-in `fixed_bank`) | yes | not used |
+| `ibgm` | OPNA | 6 FM + 3 SSG + native RHY | no (built-in IBGM tables) | yes | fixed ch6-8 |
+| `gbgm` | OPN | 3 FM + 3 SSG + ch9 SSG drums | no (built-in GBGM tables) | no | fixed ch3-5 |
+| `opn` | OPN | 3 FM + 3 SSG | yes | no | assignable ch3-5 |
+
+`gm` and `max` were removed. WOPN is now used only by the generic `opn` profile.
+
+## Driver origins and credits
+
+| Model | Original driver | Author / origin | Reverse-engineering source |
+|---|---|---|---|
+| `necopn` | `NECOPN.DRV` | NEC PC-9821 / Windows 95 MIDI driver | [necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) |
+| `ibgm` | `IBGM.EXE` (17 KB) | **Kuni & T.Ike**; photog_98 (Sunsoft) | [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers) |
+| `gbgm` | `GBGM.EXE` (16448 B) + `gbgmp.com` | **Glodia / ZAVAS II -メヒテの大予言-**; no internal signature, credited to the game | [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers) |
+| `opn` | Yamaha YM2608 (OPNA/OPN), 3 FM + 3 SSG | Yamaha | generic profile in this project |
+
+- `fmgen` / `core/necopna_fmgen.dll`: **cisc**; see `core/LICENSE-fmgen.txt`.
+- WOPN format and bank layout: **Witaly Novichkov (Wohlstand)**, libOPNMIDI / OPN2BankEditor.
+- The reverse-engineering documents and tables are maintained in
+  [necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) and
+  [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers).
+- This repository ships register data and reimplementation code only. It does not
+  ship the original drivers, WOPN melody banks, or RHY samples.
+
+## Architecture
+
+```
+core/necopna_fmgen.dll     fmgen OPNA x2 (6 FM + SSG + native RHY)
+wopn.py / bank.py          WOPN2 parser / multi-bank and bank select
+fm.py / ssg.py / rhythm.py OPNA FM, SSG and RHY register layer
+necopn_driver.py           NECOPN.DRV behavior (NecopnSystem)
+fixed_bank.py              NECOPN 128-voice register bank + FMOCTAVE
+ibgm_player.py             IBGM native model (ch0-5 FM / ch6-8 SSG / ch9 RHY)
+ibgm_profile.py            IBGM adapter for the Renderer
+ibgm_tables/*.json         IBGM 128 voices, RHY/SSG drums, preamble
+gbgm_player.py             GBGM native model (ch0-2 FM / ch3-5 SSG / ch9 drums)
+gbgm_profile.py            GBGM adapter for the Renderer
+gbgm_tables/*.json         GBGM 128 voices, SSG drum streams, preamble
+profiles.py                necopn / ibgm / gbgm / opn registry
+rt_engine.py               sample-accurate Renderer, 55 555 -> 48 000 resampler
+session.py                 Config / Session, pre-roll seek, loop reset
+rtplayer.py                realtime CLI / export / device list
+app.py                     tkinter GUI (Chinese/English selector)
+build_exe.ps1              PyInstaller one-file EXE
+```
+
+## Requirements
+
+```
+python -m pip install -r requirements.txt
+```
+
+`core/necopna_fmgen.dll` and the `ibgm_tables/` / `gbgm_tables/` JSON files are
+required. WOPN banks, RHY samples and FM drum data are user-supplied.
+
+## Usage
+
+```bash
+# NECOPN: no WOPN
+python opna_rt.py song.mid -o necopn.wav \
+  --profile necopn --chip-mode opna \
+  --rhythm-dir RHY
+
+# IBGM native: no WOPN
+python opna_rt.py song.mid -o ibgm.wav \
+  --profile ibgm --chip-mode opna \
+  --rhythm-dir RHY
+
+# IBGM without RHY: SSG-drum fallback
+python opna_rt.py song.mid -o ibgm_ssg.wav \
+  --profile ibgm --chip-mode opna --ibgm-ssg-drums
+
+# IBGM optional channel remap (ch10-15 only; default off)
+python opna_rt.py song.mid -o ibgm_remap.wav \
+  --profile ibgm --rhythm-dir RHY --remap
+
+# GBGM native: no WOPN; host tick rate optional
+python opna_rt.py song.mid -o gbgm.wav \
+  --profile gbgm --chip-mode opn --gbgm-tick-hz 105
+
+# OPN: 3 FM + 3 SSG; WOPN required
+python opna_rt.py song.mid -o opn.wav \
+  --profile opn --chip-mode opn \
+  --bank GBGM_GM.WOPN --ssg-channels 3,4,5
+
+# Realtime / export / devices / GUI
+python rtplayer.py song.mid --profile ibgm --rhythm-dir RHY --export out48.wav
+python rtplayer.py --list-devices
+python rtplayer.py --gui
+```
+
+`--ssg-channels` only affects `opn`. `ibgm`/`gbgm` use fixed SSG maps.
+`--remap` is available for `ibgm` and `gbgm` and defaults to off.
+
+## GUI
+
+The GUI defaults to English and has a Chinese/English language selector at the
+bottom. `python app.py --lang zh` (or `--lang en`) sets it explicitly; the choice
+is saved in `gui_config.json`. WOPN, drum WOPN and RHY directory are path fields.
+Controls enable/disable per profile:
+
+- `necopn`: no WOPN, RHY available, SSG disabled;
+- `ibgm`: no WOPN, RHY available, SSG fixed ch6-8, `IBGM SSG-drum fallback`
+  and `IBGM REMAP` available;
+- `gbgm`: no WOPN, built-in GBGM tables, fixed SSG ch3-5 + ch9 drums;
+- `opn`: WOPN required, SSG channels editable.
+
+`Volume` is 0..4 (+12 dB); `Master` and `Bank gain` are ±12 dB. SSG/RHY sliders
+are gains (right = louder). Device, loop, seek, export and settings are stored
+in `gui_config.json`.
+
+## WOPN loading
+
+WOPN is used only by `opn`.
+
+- Standard WOPN `operators[0..3]` is human OP1..OP4 order; `Fm6` writes it directly.
+- `susrel_80` is `(SL<<4)|RR`.
+- NECOPN-exported WOPN uses hardware operator order and `(RR<<4)|SL`; `wopn.py`
+  swaps those fields only for banks whose name contains `NECOPN`.
+- `Fm6` also writes the `0x90` SSG-EG (`ssgeg`) byte.
+- `BankSet` selects melodic/percussive banks by `perc_key` and `note_offset`.
+- WOPN v2 (`WOPN2-B2NK`) is supported; v1 and `delay_on/off` scheduling are not.
+
+## SSG pitch
+
+OPNA SSG: `f = 2 MHz / (16 * TP)`, A4 TP = 284; TP = 0 behaves as 4096.
+`opn` SSG uses the same WOPN `note_offset` as FM, so the two sections stay in tune.
+The mapping follows PCEPSG-RT's `divider_for_note()`.
+
+## IBGM
+
+`ibgm.py` is the fixed model; `fix_*` defaults are on:
+
+- ch3-5 key-on/off writes chip1 `0x28` (the driver wrote chip0 only);
+- GM two-sided dB TL curve instead of the driver's steep curve;
+- note-off only cuts the matching note, so overlapping on/off is safe;
+- RHY notes outside 35-50 are muted;
+- SSG A is not blocked when RHY exists;
+- retrigger does key-off first;
+- block >= 8 is muted after fine tuning;
+- CC7=0 still attenuates; CC120/123 release by real note;
+- GM low end is clamped to 60 dB;
+- MIDI/GS: CC11, CC1, CC64, CC120/121/123, GM/GS reset sysex, GS master volume;
+- CC0/32 bank select is not handled; CC91/93 are ignored.
+
+### REMAP (optional, default off)
+
+- ch0-9 keep their identity mapping;
+- only ch10-15 are sorted by note count and placed into unused slots 0-8;
+- if there are not enough free slots, the overflow channel with the fewest notes is dropped;
+- songs that use only ch0-9 are byte-identical with remap on/off;
+- default is off because restored parts use bank-0 voices and GS variants do not match,
+  producing a slightly "electronic" color;
+- TH08_09 example: ch12 piano / ch13 lead / ch14 flute fill free 3/4/5; +2.6..3.6 dB
+  in the 130-160 s section when enabled;
+- CLI `--remap`, GUI `IBGM REMAP`.
+
+## GBGM
+
+`gbgm.py` is the fixed model:
+
+- one chip: ch0-2 FM, ch3-5 SSG, ch9 SSG drums;
+- SSG 16-bit level decays by 0x280/0xB0/0x3000 per tick, so SSG notes stop;
+- drum envelope is velocity-scaled; sweep increment is signed; segment advances before sweep;
+- pitch bend is stored and applied at the next INT14 tick;
+- retrigger key-off; `_write_tl` attenuates at vol=0; CC120/123 release by real note;
+- block >= 8 is transposed down an octave;
+- channel remap is off by default (ch6-8 have no slot; ch6-8 and ch10-15 are overflow);
+- tick rate is host-controlled: 5.mid 3120 Hz, Z1BG05 53.8 Hz, Z2BOS 105 Hz;
+  CLI `--gbgm-tick-hz`, 0 = default 3120.
+
+Renderer sampling uses the fmgen native rate (`clock/144 = 55555 Hz`) and
+resamples to 48 kHz / 44.1 kHz. Generating at 44.1 kHz directly would detune
+everything by four semitones.
+
+## Tests
+
+- If the FM model self-test is run: IBGM 18 + GBGM 16 cases pass.
+- The reference model passed dual-port and stress tests.
+- `06 Access` 60 s: 8539 / 1640.
+- `PGF_03` 10 s: 32720 / 8217.
+- `Z1BG05` at 53.8 Hz, 5 s: 6248 / 922.
+- 5.mid: IBGM 5345 / 1806; GBGM 6831 / 5031.
+- XENON_17 with and without `--remap`: MD5 identical (ch0-9 only).
+
+## Limitations
+
+- IBGM/NECOPN RHY level can only attenuate to 0 dB; it cannot boost.
+- WOPN v1 and `delay_on/off` are not implemented.
+- `seek` restores state with a pre-roll; loop resets the core and driver.
+- The model is a fixed OPNA layout, not a generic infinite-polyphony GM synth.
+
+## License and attribution
+
+Code: MIT. fmgen: cisc terms, see `core/LICENSE-fmgen.txt`. WOPN format:
+Wohlstand / libOPNMIDI. NECOPN and IBGM/GBGM models come from
+[necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) and
+[pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers).
+WOPN banks, RHY samples and FM drum data are not included.

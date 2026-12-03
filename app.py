@@ -124,7 +124,7 @@ class App:
         self.volume_var = tk.DoubleVar(value=1.0)
         self.loop_var = tk.BooleanVar(value=False)
         self.ibgm_ssg_var = tk.BooleanVar(value=False)
-        self.remap_var = tk.BooleanVar(value=False)
+        self.remap_var = tk.StringVar(value="off")
         self.device_var = tk.StringVar(value="Default")
         self.status_var = tk.StringVar(value=self.t("ready"))
         self.seek_var = tk.DoubleVar(value=0.0)
@@ -232,10 +232,12 @@ class App:
             frm, text=self.t("ibgm_ssg"), variable=self.ibgm_ssg_var,
             command=self._apply_profile_ui)
         self.ibgm_ssg_check.grid(row=6, column=1, sticky="w", pady=(8, 0))
-        self.remap_check = ttk.Checkbutton(
-            frm, text=self.t("ibgm_remap"), variable=self.remap_var,
-            command=self._apply_profile_ui)
-        self.remap_check.grid(row=6, column=2, sticky="w", pady=(8, 0))
+        self.remap_combo = ttk.Combobox(
+            frm, textvariable=self.remap_var, state="readonly", width=8,
+            values=("off", "static", "dynamic"))
+        self.remap_combo.grid(row=6, column=2, sticky="w", pady=(8, 0))
+        self.remap_combo.bind("<<ComboboxSelected>>",
+                              lambda _e: self._apply_profile_ui())
         ttk.Label(frm, text=self.t("device")).grid(row=6, column=3, sticky="e")
         self.device_combo = ttk.Combobox(frm, textvariable=self.device_var,
                                          state="readonly")
@@ -319,8 +321,8 @@ class App:
 
         self.ibgm_ssg_check.configure(
             state="normal" if p == "ibgm" else "disabled")
-        self.remap_check.configure(
-            state="normal" if p == "ibgm" else "disabled")
+        self.remap_combo.configure(
+            state="readonly" if p == "ibgm" else "disabled")
 
         self.ssg_info_var.set(self.t(f"info_{p}"))
 
@@ -382,7 +384,7 @@ class App:
                 ssg_atten_db=12.0 - float(self.ssg_atten_var.get()),
                 ssg_drum_atten_db=24.0 - float(self.ssg_drum_atten_var.get()),
                 ibgm_rhy=not self.ibgm_ssg_var.get(),
-                remap=self.remap_var.get(),
+                ibgm_remap=self.remap_var.get(),
                 drum_atten_db=24.0 - float(self.drum_atten_var.get()),
                 master_gain_db=float(self.master_var.get()),
                 volume=float(self.volume_var.get()),
@@ -423,7 +425,10 @@ class App:
         self.volume_var.set(float(d.get("volume", 1.0)))
         self.loop_var.set(bool(d.get("loop", False)))
         self.ibgm_ssg_var.set(not bool(d.get("ibgm_rhy", True)))
-        self.remap_var.set(bool(d.get("remap", False)))
+        rm = d.get("ibgm_remap")
+        if rm not in ("off", "static", "dynamic"):
+            rm = "static" if d.get("remap") else "off"
+        self.remap_var.set(rm)
         self.v_lang.set("中文" if self.lang == "zh" else "English")
         idx = int(d.get("device_index", 0))
         if 0 <= idx < len(self._devices):
@@ -449,7 +454,8 @@ class App:
             "loop": self.loop_var.get(),
             "lang": self.lang,
             "ibgm_rhy": not self.ibgm_ssg_var.get(),
-            "remap": self.remap_var.get(),
+            "ibgm_remap": self.remap_var.get(),
+            "remap": False,
             "device_index": max(0, self.device_combo.current()),
         }
         try:

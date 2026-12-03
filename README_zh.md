@@ -145,13 +145,17 @@ OPNA SSG: `f = 2 MHz / (16 × TP)`，A4 TP = 284；`TP = 0` 按 4096。
 - 重触发先 key off，避免“只有第一个音响、后面一路衰减”；
 - 音高 block ≥ 8 在 fine 之后静音，不再写非法 block；
 - CC7=0 仍走衰减，CC120/123 按真实音高释放；
-- ch0-9 保持驱动固定映射；**REMAP 是 IBGM 的可选项，默认关**：
-  - ch0-9 身份映射，只把 ch10-15 按音符数填进本曲 0-8 的空位；
-  - 空位不够时丢音数最少的通道；
-  - 只影响用了 ch10-15 的 16 通道文件；XENON_17/PGM_36/06 Access/HIRAGI 开关前后逐字节相同；
-  - 默认关是因为补回来的声部用 bank 0 音色，GS 变体认不了，会出现“电音味”；
-    TH08_09 的 ch12/13/14（钢琴/主音/长笛）正好填满 3/4/5，开启后 130-160 秒 +2.6~3.6 dB；
-  - CLI `--remap`，GUI “IBGM REMAP”；
+- ch0-9 保持驱动固定映射；**REMAP 是 IBGM 的三档选项，默认 off**：
+  - `static`：整首统计，ch0-8 整首没音的空槽按音符数填 ch10-15；空位不够丢音数最少的；
+  - `dynamic`：按事件当下分配。ch10-15 的 program/CC7 缓存；note-on 先找空闲 FM 0-5，
+    再 SSG 6-8；全忙只抢“最早分配给溢出通道”的槽，绝不抢驱动通道正在响的；
+    拿不到就丢音；note-off 按 (ch, note) 释放；
+  - 两档都只碰 ch10-15；只用到 ch0-9 的曲子开关前后逐字节相同（XENON/5.mid 已验证）；
+  - OWA 205-210 秒：off/static −38.3 → dynamic **−19.4 dBFS**；寄存器写 314584 → 372393；
+  - 代价：溢出音会落 SSG（OWA 31%）、抢占约 0.1%、溢出通道只带 program+CC7、
+    借用释放中的槽会截断尾音；
+  - CLI `--remap`（static）/ `--remap-dynamic`（dynamic）；GUI `IBGM REMAP` 下拉框；
+  - GBGM 只保留 static `--remap`、默认关，不要搬 dynamic；
 - GM 曲线低端封 60 dB，velocity=1 只到很轻而不是直接静音；
 - 播放器层支持 CC11/CC1/CC64/CC120/121/123、GM/GS Reset sysex、GS 主音量；
 - 音色、SSG 音高、RHY 映射全部来自 `ibgm_tables/ibgm_code_tables.json`；
@@ -176,7 +180,7 @@ OPNA SSG: `f = 2 MHz / (16 × TP)`，A4 TP = 284；`TP = 0` 按 4096。
 - 重触发先 key off；`_write_tl` 在 vol=0 时仍衰减；CC120/123 按真实音高释放；
 - 音高 block ≥ 8 整体降八度，不写非法 block；
 - 默认关闭通道规划（ch6-8 没有槽位，驱动原本就丢弃 ch6-8/10-15）；
-  需要补齐时用 `--remap`；
+  需要补齐时用 `--remap`；GBGM 只有静态，不要搬 dynamic；
 - 鼓走 SSG A，和 ch5 旋律冲突是硬件限制；
 - tick 率由宿主决定，默认按曲子第一个 tempo/division **自动**：
   5.mid 3120 Hz，Z1BG05 112 Hz，Z2BG11 105.6 Hz，Z2BOS 105 Hz；

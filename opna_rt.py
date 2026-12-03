@@ -115,7 +115,9 @@ def main(argv=None) -> int:
     ap.add_argument("--gbgm-tick-hz", type=float, default=0.0,
                     help="GBGM host tick rate; 0 = auto from first tempo/division")
     ap.add_argument("--remap", action="store_true",
-                    help="IBGM/GBGM: enable overflow-channel remapping")
+                    help="IBGM static ch10-15 remap; GBGM static remap")
+    ap.add_argument("--remap-dynamic", action="store_true",
+                    help="IBGM dynamic ch10-15 remap (not used by GBGM)")
     ap.add_argument("--drum-atten-db", type=float, default=0.0)
     ap.add_argument("--clock", type=int, default=0,
                     help="chip clock; 0 = 7,987,200 for gbgm, 8,000,000 otherwise")
@@ -164,7 +166,8 @@ def main(argv=None) -> int:
         kwargs["ssg_channels"] = ssg_ch
     elif args.profile == "ibgm":
         kwargs["rhythm_on"] = (not args.ibgm_ssg_drums) and bool(args.rhythm_dir)
-        kwargs["remap_channels"] = args.remap
+        kwargs["remap_channels"] = ("dynamic" if args.remap_dynamic
+                                    else ("static" if args.remap else False))
     elif args.profile == "gbgm":
         kwargs["remap_channels"] = args.remap
         if args.gbgm_tick_hz > 0:

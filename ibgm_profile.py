@@ -12,10 +12,11 @@ class IbgmProfile:
     chip_mode = "opna"
 
     def __init__(self, core, banks=None, rhythm=None, ssg=None,
-                 rhythm_on: bool = True, remap_channels: bool = False, **kw):
+                 rhythm_on: bool = True, remap_channels: bool | str = False, **kw):
         self.core = core
+        mode = remap_channels if remap_channels in ("static", "dynamic") else False
         self.player = IbgmPlayer(rhythm=bool(rhythm_on), opna=True,
-                                 remap_channels=bool(remap_channels))
+                                 remap_channels=mode)
         self._reset_player()
 
     def _reset_player(self) -> None:
@@ -35,6 +36,12 @@ class IbgmProfile:
         p.jump_index = None
         p.jump_tick_base = 0
         p.chmap = {}
+        p.ov_prog = {}
+        p.ov_vol = {}
+        p.ov_lane = {}
+        p.ov_owner = {}
+        p.ov_serial = 0
+        p.ov_order = {}
         p.event_index_after = 0
         p.master_tl = 0
         p.mixer = 0
@@ -52,8 +59,16 @@ class IbgmProfile:
         p.dt = tempo_divisor(500000, p.division) / CLOCK_8253
         evs = [Event(0, "note", e.ch, e.d1, e.d2)
                for e in events if e.kind in ("on", "off")]
+        p.ov_prog = {}
+        p.ov_vol = {}
+        p.ov_lane = {}
+        p.ov_owner = {}
+        p.ov_serial = 0
+        p.ov_order = {}
         if p.remap_channels:
             p.chmap = _plan_channels(evs)
+        else:
+            p.chmap = {}
 
     def _drain(self) -> None:
         p = self.player

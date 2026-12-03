@@ -1,11 +1,11 @@
 {
- "midi": "D:/music/90S Galgame music/ZAVAS II -メヒテの大予言-/Z2BG11.MID",
+ "midi": "D:/music/Final Fantasy VII (1997)/GM/87 - One Winged Angel.mid",
  "wopn": "D:/Foobar2000/soundfont/IBGM_GM.WOPN",
  "drum_wopn": "",
  "rhythm_dir": "D:/music/OPNA-RT/RHY",
- "profile": "gbgm",
- "chip_mode": "opn",
- "drum_engine": "ssg",
+ "profile": "ibgm",
+ "chip_mode": "opna",
+ "drum_engine": "rhy",
  "ssg_channels": "3,4,5",
  "ssg_atten_db": 2.625,
  "ssg_drum_atten_db": 0.0,
@@ -16,6 +16,7 @@
  "loop": true,
  "lang": "zh",
  "ibgm_rhy": true,
- "remap": true,
+ "ibgm_remap": "dynamic",
+ "remap": false,
  "device_index": 0
 }

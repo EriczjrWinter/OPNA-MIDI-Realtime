@@ -294,6 +294,13 @@ class IbgmPlayer:
         self.fix_retrigger = fix_retrigger
         self.master_tl = 0
         self.chmap = {}
+        # 动态溢出分配（remap_channels == 'dynamic' 时用）
+        self.ov_prog = {}
+        self.ov_vol = {}
+        self.ov_lane = {}          # (ch, note) -> lane
+        self.ov_owner = {}         # lane -> (ch, note)
+        self.ov_serial = 0
+        self.ov_order = {}         # lane -> 分配序号（抢占用）
 
         self.slots = [Slot() for _ in range(N_SLOTS)]
         self.out = []                     # [(t, port, reg, val)]
@@ -704,9 +711,15 @@ class IbgmPlayer:
         if k == 'cpress':
             return
         ch = ev.ch
-        # 通道规划要在 'ch > 9 丢掉' 之前做，否则 ch10-15 永远到不了这里。
-        if self.chmap:
+        # 通道规划要在 'ch > 9 丢掉' 之前做，否则 ch10-15 永远到不了这里
+        if ch >= 10 and self.remap_channels == 'dynamic':
+            ch = self._ov(ch, ev)
+            if ch is None:
+                return
+        elif self.chmap:
             ch = self.chmap.get(ch, ch)
+            if ch is None:
+                return
         if ch > 9:
             return
         s = self.slots[ch] if ch < N_SLOTS else None
@@ -770,6 +783,60 @@ class IbgmPlayer:
                 if s.velocity == 0:
                     self.key_off(ch)
             return
+
+    # ---- 动态溢出分配（ch10-15）----------------------------------------
+    def _ov_busy(self, lane):
+        """槽位当前是否在响（FM 用 keyed，SSG 用 note）。"""
+        s = self.slots[lane]
+        return s.keyed if lane < 6 else bool(s.note)
+
+    def _ov_pick(self):
+        for lane in list(range(6)) + [6, 7, 8]:
+            if lane in self.ov_owner:
+                continue
+            if not self._ov_busy(lane):
+                return lane
+        # 没有空闲：抢最早分给溢出通道的那个
+        if self.ov_order:
+            lane = min(self.ov_order, key=lambda l: self.ov_order[l])
+            key = self.ov_owner.pop(lane, None)
+            if key is not None:
+                self.ov_lane.pop(key, None)
+            return lane
+        return None
+
+    def _ov(self, ch, ev):
+        """把 ch10-15 的事件映射到一个槽；返回 None 表示这条事件丢掉。"""
+        if ev.kind == 'pc':
+            self.ov_prog[ch] = ev.a & 0x7F
+            return None
+        if ev.kind == 'cc':
+            if ev.a == 7:
+                self.ov_vol[ch] = ev.b
+            return None                      # 其它 CC（含 pan）暂不处理
+        if ev.kind != 'note':
+            return None
+        key = (ch, ev.a)
+        if ev.b:
+            lane = self.ov_lane.get(key)
+            if lane is None:
+                lane = self._ov_pick()
+                if lane is None:
+                    return None
+                self.ov_lane[key] = lane
+                self.ov_owner[lane] = key
+                self.ov_serial += 1
+                self.ov_order[lane] = self.ov_serial
+                sl = self.slots[lane]
+                sl.program = self.ov_prog.get(ch, 0)
+                if ch in self.ov_vol:
+                    sl.volume = self.ov_vol[ch]
+            return lane
+        lane = self.ov_lane.pop(key, None)
+        if lane is not None and self.ov_owner.get(lane) == key:
+            self.ov_owner.pop(lane, None)
+            self.ov_order.pop(lane, None)
+        return lane
 
     @staticmethod
     def _note_byte(note, ssg=False):
@@ -1017,6 +1084,8 @@ def main():
     ap.add_argument('--no-opna', action='store_true', help='模拟非 86 板（ch3-5 不出声、不做 pan）')
     ap.add_argument('--no-gm-extras', action='store_true',
                     help='关掉 CC1/CC11/CC64/CC120-123 与 GS/GM Reset 支持')
+    ap.add_argument('--remap-dynamic', action='store_true',
+                    help='ch10-15 按“当下有没有在用”动态分配/抢占（NECOPN 式补偿）')
     ap.add_argument('--remap', action='store_true',
                     help='把驱动放不了的通道（ch6-8/ch10-15）按音符数塞进空槽；'
                          '默认关——驱动原本就是丢掉这些通道的')
@@ -1046,7 +1115,8 @@ def main():
                    fix_fm2=not args.faithful, fix_rhy_oob=not args.faithful,
                    fix_ssg_a=not args.faithful, fix_volume=not args.faithful,
                    fix_noteoff=not args.faithful,
-                   remap_channels=args.remap,
+                   remap_channels=('dynamic' if args.remap_dynamic else args.remap)
+                   if not args.faithful else False,
                    fix_drum_map=args.gm_drums and not args.faithful,
                    gm_extras=not args.faithful and not args.no_gm_extras,
                    fix_retrigger=not args.faithful)
@@ -1074,3 +1144,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

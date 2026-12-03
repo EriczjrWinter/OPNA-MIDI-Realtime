@@ -86,6 +86,10 @@ python opna_rt.py song.mid -o ibgm_ssg.wav \
 python opna_rt.py song.mid -o ibgm_remap.wav \
   --profile ibgm --rhythm-dir RHY --remap
 
+# dynamic remap (per-event allocation; static/dynamic only differ on 16-ch files)
+python opna_rt.py song.mid -o ibgm_dynamic.wav \
+  --profile ibgm --rhythm-dir RHY --remap-dynamic
+
 # GBGM native: no WOPN; host tick rate optional
 python opna_rt.py song.mid -o gbgm.wav \
   --profile gbgm --chip-mode opn --gbgm-tick-hz 105
@@ -102,7 +106,9 @@ python rtplayer.py --gui
 ```
 
 `--ssg-channels` only affects `opn`. `ibgm`/`gbgm` use fixed SSG maps.
-`--remap` is available for `ibgm` and `gbgm` and defaults to off.
+IBGM remap is three-state (`off` / `static` / `dynamic`, default off):
+`--remap` = static, `--remap-dynamic` = dynamic. GBGM keeps only static
+`--remap` and defaults to off; do not use dynamic for GBGM.
 
 ## GUI
 
@@ -157,15 +163,24 @@ The mapping follows PCEPSG-RT's `divider_for_note()`.
 
 ### REMAP (optional, default off)
 
-- ch0-9 keep their identity mapping;
-- only ch10-15 are sorted by note count and placed into unused slots 0-8;
-- if there are not enough free slots, the overflow channel with the fewest notes is dropped;
-- songs that use only ch0-9 are byte-identical with remap on/off;
-- default is off because restored parts use bank-0 voices and GS variants do not match,
-  producing a slightly "electronic" color;
-- TH08_09 example: ch12 piano / ch13 lead / ch14 flute fill free 3/4/5; +2.6..3.6 dB
-  in the 130-160 s section when enabled;
-- CLI `--remap`, GUI `IBGM REMAP`.
+Both modes keep **ch0-9 identity-mapped** and only touch **ch10-15**:
+
+- `static`: count the whole song; free = ch0-8 slots with no notes; sort ch10-15
+  by note count and fill those slots; drop the rest. Songs that only use ch0-9
+  are byte-identical with remap on/off.
+- `dynamic`: per-event allocation. Cache ch10-15 program/CC7; on note-on use a
+  free FM slot 0-5 first, then SSG 6-8; if all busy, steal only the oldest
+  overflow slot (never a driver-owned slot); drop the note if nothing is free;
+  note-off releases by `(ch, note)`.
+- `One Winged Angel` (16-channel) is the only sample that separates the modes:
+  205-210 s goes -38.3 (off/static) -> -19.4 dBFS (dynamic); register writes
+  314584 -> 372393.
+- Tradeoffs: overflow notes can land on SSG (31% on OWA); steals are ~0.1%;
+  overflow channels only carry program + CC7 (no pan/CC11/bend); stealing a
+  releasing slot can cut its tail.
+- CLI `--remap` / `--remap-dynamic`; GUI `IBGM REMAP` selector (off/static/dynamic).
+- GBGM has no dynamic mode: its ch6-8 are not legal slots; keep static `--remap`
+  off by default.
 
 ## GBGM
 
@@ -180,7 +195,8 @@ The mapping follows PCEPSG-RT's `divider_for_note()`.
 - pitch bend is stored and applied at the next INT14 tick;
 - retrigger key-off; `_write_tl` attenuates at vol=0; CC120/123 release by real note;
 - block >= 8 is transposed down an octave;
-- channel remap is off by default (ch6-8 have no slot; ch6-8 and ch10-15 are overflow);
+- static channel remap only (ch6-8 have no slot; ch6-8 and ch10-15 are overflow);
+  off by default and no dynamic mode for GBGM;
 - tick rate is host-controlled and defaults to **auto** from the song's first
   tempo/division: 5.mid 3120 Hz, Z1BG05 112 Hz, Z2BG11 105.6 Hz, Z2BOS 105 Hz;
   CLI `--gbgm-tick-hz`, 0 = auto.
@@ -201,7 +217,7 @@ everything by four semitones.
 - `Z1BG05` at 112 Hz, 5 s: 6248 / 930.
 - `Z2BG11` at 105.6 Hz (auto), full: 9934 / 1436 (reference 9209 / 1421.4).
 - 5.mid: IBGM 5345 / 1806; GBGM 6049 / 818 (reference 6024 / 707).
-- XENON_17 with and without `--remap`: MD5 identical (ch0-9 only).
+- XENON_17 with and without `--remap` / `--remap-dynamic`: MD5 identical (ch0-9 only).
 
 ## Limitations
 

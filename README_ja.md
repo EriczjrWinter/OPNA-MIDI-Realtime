@@ -77,7 +77,9 @@ python rtplayer.py --gui
 ```
 
 `--ssg-channels` は `opn` のみ有効です。`ibgm` / `gbgm` の SSG は固定です。
-`--remap` は `ibgm` / `gbgm` の任意オプションで、既定はオフです。
+IBGM の remap は `off` / `static` / `dynamic` の三段（既定 off）：
+`--remap` = static、`--remap-dynamic` = dynamic。GBGM は static `--remap` のみ、
+既定オフ。GBGM に dynamic は使わない。
 
 ## GUI
 
@@ -131,15 +133,20 @@ PCEPSG-RT の `divider_for_note()` と同じ考え方です。
 
 ### REMAP（任意、既定オフ）
 
-- ch0-9 はそのまま（identity）；
-- ch10-15 だけを音数順に、空いている 0-8 のスロットへ；
-- 空きが足りない場合、音数が最も少ない溢れチャンネルを捨てる；
-- ch0-9 だけの曲は on/off でバイト単位に同一；
-- 既定オフの理由：復元した声部は bank 0 音色で、GS バリエーションに合わず
-  「電子音っぽい」色になるため。必要ならユーザーが有効化；
-- TH08_09 の例：ch12 ピアノ / ch13 リード / ch14 フルートが空き 3/4/5 を埋め、
-  130-160 秒区間が +2.6..3.6 dB；
-- CLI `--remap`、GUI `IBGM REMAP`。
+両モードとも **ch0-9 は identity のまま**、**ch10-15 だけ**を扱います：
+
+- `static`：曲全体を集計し、ch0-8 で一度も使われない空きスロットへ
+  ch10-15 を音数順に配置。ch0-9 だけの曲は on/off でバイト同一。
+- `dynamic`：イベント時の空きに割り当て。ch10-15 の program/CC7 をキャッシュし、
+  note-on は FM 0-5 → SSG 6-8 の空きへ。全部埋まっていたら
+  「溢出に割り当てた中で最も古いスロット」だけを奪い、ドライバ通道は奪わない。
+  空きがなければその音を捨てる。note-off は `(ch, note)` で解放。
+- `One Winged Angel` の 205-210 秒：off/static -38.3 → dynamic -19.4 dBFS。
+- 代償：溢出音が SSG に落ちる（OWA 31%）、奪いは約 0.1%、
+  溢出通道は program + CC7 のみ（pan/CC11/bend は追わない）、
+  解放中のスロットを奪うと尾音が切れる。
+- CLI `--remap` / `--remap-dynamic`、GUI `IBGM REMAP`（off/static/dynamic）。
+- GBGM は dynamic 非対応（ch6-8 が正規スロットでない）。static `--remap` のみ、既定オフ。
 
 ## GBGM
 
@@ -154,7 +161,8 @@ PCEPSG-RT の `divider_for_note()` と同じ考え方です。
 - ピッチベンドは値を保存し、次の INT14 tick で反映；
 - 再トリガは key-off、`_write_tl` は vol=0 でも減衰、CC120/123 は実音で解放；
 - block >= 8 は 1 オクターブ下げる；
-- チャンネル再マップは既定オフ（ch6-8 にスロットなし、ch6-8 と ch10-15 が溢れ）；
+- チャンネル再マップは static のみ（ch6-8 にスロットなし、ch6-8 と ch10-15 が溢れ）；
+  既定オフ、GBGM に dynamic はなし；
 - tick レートはホスト指定で、既定は曲の最初の tempo/division から **自動**：
   5.mid 3120 Hz、Z1BG05 112 Hz、Z2BG11 105.6 Hz、Z2BOS 105 Hz；
   CLI `--gbgm-tick-hz`、0 で自動。
@@ -175,7 +183,7 @@ PCEPSG-RT の `divider_for_note()` と同じ考え方です。
 - `Z1BG05` 112 Hz、5 秒：6248 / 930。
 - `Z2BG11` 105.6 Hz（自動）、全曲：9934 / 1436（参考 9209 / 1421.4）。
 - 5.mid：IBGM 5345 / 1806、GBGM 6049 / 818（参考 6024 / 707）。
-- XENON_17 の `--remap` on/off は MD5 同一（ch0-9 のみの曲）。
+- XENON_17 の `--remap` / `--remap-dynamic` on/off は MD5 同一（ch0-9 のみの曲）。
 
 ## 制限
 

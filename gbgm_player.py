@@ -448,9 +448,9 @@ class GbgmPlayer:
         """0x2EBD：先按力度（= [slot+6]，会随电平衰减）、再叠加 CC7，钳在 0..15。"""
         vol = self.midi[s.ch].vol
         vel = (s.level >> 8) & 0xFF        # [si+6]
-        a = 0
-        if vel:
-            a = ((0x7F - vel) >> 3) * 3 // 4
+        if vel == 0:
+            return 0                       # 0x2EC1-0x2EC3: level 0 -> volume 0
+        a = ((0x7F - vel) >> 3) * 3 // 4
         v = 0
         if vol:
             v = ((vol >> 3) * 3 // 4) - a + 4

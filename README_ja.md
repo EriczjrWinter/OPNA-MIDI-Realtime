@@ -178,6 +178,8 @@ PCEPSG-RT の `divider_for_note()` と同じ考え方です。
 - GBGM は dynamic 非対応（ch6-8 が正規スロットでない）。static `--remap` のみ、既定オフ。
 
 ## GBGM
+- SSG レベル 0 は音量 0 を明示的に書く（ドライバ `0x2EC1-0x2EC3`）。
+  無限延音バグを防ぐ；`tests/test_gbgm_ssg_volume.py` で検証；
 
 `gbgm.py` は修正済みモデルです。
 

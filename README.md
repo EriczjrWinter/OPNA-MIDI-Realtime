@@ -214,6 +214,8 @@ Both modes keep **ch0-9 identity-mapped** and only touch **ch10-15**:
   off by default.
 
 ## GBGM
+- SSG level 0 writes volume 0 explicitly (driver `0x2EC1-0x2EC3`), which prevents
+  the infinite-sustain bug; covered by `tests/test_gbgm_ssg_volume.py`;
 
 `gbgm.py` is the fixed model:
 

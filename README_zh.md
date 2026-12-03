@@ -194,6 +194,8 @@ OPNA SSG: `f = 2 MHz / (16 × TP)`，A4 TP = 284；`TP = 0` 按 4096。
 `docs/OPNA-PLAYER-HANDOFF.md`。
 
 ## GBGM 说明
+- SSG 电平为 0 时显式写音量 0（驱动 `0x2EC1-0x2EC3`），避免无限延音；
+  由 `tests/test_gbgm_ssg_volume.py` 覆盖；
 
 `gbgm.py` 也是修复版：
 

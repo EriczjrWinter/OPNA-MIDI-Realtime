@@ -43,6 +43,7 @@ class Config:
     blocksize: int = 256
     sr_out: int = 48_000
     clock: int = 8_000_000
+    vgm_path: str = ""
     tail: float = 1.0
     loop: bool = False
     duration: Optional[float] = None
@@ -89,7 +90,12 @@ class Session:
     def _build_runtime(self) -> None:
         cfg = self.cfg
         self.banks = BankSet.load(cfg.banks, cfg.bank_gains or None)
-        self.core = YmfmCore(clock=cfg.clock, rhythm_rom=cfg.rhythm_dir or None)
+        base_core = YmfmCore(clock=cfg.clock, rhythm_rom=cfg.rhythm_dir or None)
+        if cfg.vgm_path:
+            from vgm_capture import VgmCaptureCore
+            self.core = VgmCaptureCore(base_core, cfg.vgm_path, clock=cfg.clock)
+        else:
+            self.core = base_core
         init_core(self.core)
         self.rhythm = Rhythm(self.core, cfg.drum_atten_db) if cfg.rhythm_dir else None
         self.ssg = Ssg3(self.core, cfg.ssg_atten_db,
@@ -131,10 +137,14 @@ class Session:
         target = int(seconds * r.sr)
         while r.ei < len(r.ev) and r.ev[r.ei][1] <= target:
             e = r.ev[r.ei]
+            if hasattr(r.core, "set_capture_time"):
+                r.core.set_capture_time(target / r.sr)
             r.system.time = e[0]
             r._dispatch(e)
             r.ei += 1
         for _ in range(int(seconds * getattr(self.profile, "tick_hz", TICK_HZ))):
+            if hasattr(r.core, "set_capture_time"):
+                r.core.set_capture_time(target / r.sr)
             r.system.tick()
         r.frame = target
         r.done = False
@@ -203,6 +213,11 @@ class Session:
 
     def close(self) -> None:
         self.stop()
+        if hasattr(self.core, "finish"):
+            try:
+                self.core.finish(self.total_sec + self.cfg.tail)
+            except Exception:
+                pass
         self.core.close()
 
     def seek(self, seconds: float) -> None:

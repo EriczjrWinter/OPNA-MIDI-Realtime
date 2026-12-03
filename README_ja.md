@@ -97,6 +97,35 @@ GUI は既定で英語、下部に中国語/英語の切り替えがあります
 SSG / RHY のスライダーはゲイン（右で大きい）です。
 デバイス、ループ、シーク、エクスポート、設定は `gui_config.json` に保存されます。
 
+## VGM エクスポート
+
+VGM は **1 チップの YM2608 (OPNA)** として出力します（2 チップ VGM ではない）：
+
+```bash
+python rtplayer.py song.mid --profile ibgm --rhythm-dir RHY \
+  --export out.wav --vgm out.vgm
+
+python vgm_export.py song.mid out.vgm --profile ibgm --rhythm-dir RHY
+```
+
+  `0x56` = port 0、`0x57` = port 1、`0xA6/0xA7` は使わない；
+- `gbgm`/`opn` は元から 1 チップ；
+- RHY はレジスタ（`0x10/0x11/0x18-0x1B`）だけ。YM2608 の内蔵リズム ROM が
+  チップ/コア側にあり、`RHY/*.wav` は VGM データとして埋め込まない；
+- GUI の `Export VGM` ボタンからも出力可能。
+
+### VGM の教訓：`0x28` は port 0 のレジスタ
+
+YM2608 の key-on `0x28` は port 0 側で、チャンネルビットは global 0-6。
+port 1 の `0x28` は key-on ではない。2 つ目の 3 チャンネル・インスタンスは
+`0x57 0x28` を `0x56 0x28` に移し、下位 4 bit を +4 する必要がある。
+それ以外の port 1 書き込みは `0x57` のまま。
+
+既知の正常な単一 OPNA VGM（`AZUMI.VGM`）は `0x57` を 2,790 回書くが
+`0x57 0x28` は 0 回で、key-on はすべて `0x56 0x28` のチャンネル 0-6。
+レジスタ数が一致しても再生を保証しない。既知の正常ファイルと最小プローブで
+必ず確認する。
+
 ## WOPN 読み込み
 
 WOPN は `opn` 専用です。

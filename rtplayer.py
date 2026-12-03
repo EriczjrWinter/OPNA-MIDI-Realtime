@@ -41,6 +41,8 @@ def parse_args(argv=None):
     ap.add_argument("--duration", type=float, default=None)
     ap.add_argument("--loop", action="store_true")
     ap.add_argument("--export", default="")
+    ap.add_argument("--vgm", default="",
+                    help="also write a single-OPNA VGM while exporting/playing")
     ap.add_argument("--list-devices", action="store_true")
     ap.add_argument("--gui", action="store_true")
     return ap.parse_args(argv)
@@ -72,6 +74,7 @@ def make_session(args) -> Session:
         clock=(7_987_200 if args.profile == "gbgm" else 8_000_000),
         device=args.device, blocksize=args.blocksize, sr_out=args.sr,
         tail=args.tail, loop=args.loop, duration=args.duration,
+        vgm_path=args.vgm,
     )
     return Session(cfg)
 

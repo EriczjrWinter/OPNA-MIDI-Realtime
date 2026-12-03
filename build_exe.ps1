@@ -24,6 +24,7 @@ $piArgs = @(
     "--add-data", "ibgm_tables;ibgm_tables",
     "--add-data", "gbgm_tables;gbgm_tables",
     "--collect-data", "sounddevice",
+    "--hidden-import", "vgm_capture",
     "app.py"
 )
 
@@ -38,3 +39,4 @@ if (Test-Path $exe) {
 } else {
     throw "EXE not generated"
 }
+

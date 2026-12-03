@@ -96,6 +96,8 @@ class Renderer:
     # -- 事件派发 --
     def _dispatch(self, e):
         _t, _f, kind, ch, d1, d2, extra = e
+        if hasattr(self.core, "set_capture_time"):
+            self.core.set_capture_time(self.frame / self.sr)
         self.dispatch_log.append((self.frame, kind))
         self.system.time = _t
         if kind == "on":
@@ -174,6 +176,8 @@ class Renderer:
                     self.ei += 1
                 # tick 也按采样点派发；和离线 player.py 一样，事件先、tick 后
                 while self.ticker is not None and self.ticker.frame(self.sr) <= self.frame:
+                    if hasattr(self.core, "set_capture_time"):
+                        self.core.set_capture_time(self.frame / self.sr)
                     self.ticker.fire()
 
                 take = n_real - pos

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
@@ -37,11 +38,14 @@ STRINGS = {
         "play": "Play",
         "stop": "Stop",
         "export": "Export WAV",
+        "export_vgm": "Export VGM",
         "ready": "Ready",
         "playing": "Playing",
         "stopped": "Stopped",
         "exporting": "Exporting…",
         "exported": "Exported: {path}",
+        "exporting_vgm": "Exporting VGM…",
+        "exported_vgm": "Exported VGM: {path}",
         "parameter_error": "Parameter error: {err}",
         "seek": "Seek",
         "language": "Language",
@@ -78,11 +82,14 @@ STRINGS = {
         "play": "播放",
         "stop": "停止",
         "export": "导出 WAV",
+        "export_vgm": "导出 VGM",
         "ready": "就绪",
         "playing": "播放中",
         "stopped": "已停止",
         "exporting": "导出中…",
         "exported": "导出完成：{path}",
+        "exporting_vgm": "导出 VGM 中…",
+        "exported_vgm": "导出 VGM 完成：{path}",
         "parameter_error": "参数错误：{err}",
         "seek": "跳转",
         "language": "语言",
@@ -256,6 +263,8 @@ class App:
         ttk.Button(b, text=self.t("stop"), command=self._stop).pack(
             side="left", padx=6)
         ttk.Button(b, text=self.t("export"), command=self._export).pack(side="left")
+        ttk.Button(b, text=self.t("export_vgm"), command=self._export_vgm).pack(
+            side="left", padx=6)
 
         ttk.Label(frm, textvariable=self.status_var).grid(
             row=9, column=0, columnspan=5, sticky="w", pady=(8, 0))
@@ -369,7 +378,7 @@ class App:
             return None
         return self._devices[i]
 
-    def _config(self) -> Config:
+    def _config(self, vgm_path: str = "") -> Config:
         try:
             p = self.profile_var.get()
             banks = [self.wopn_var.get()] if p == "opn" and self.wopn_var.get() else []
@@ -390,6 +399,7 @@ class App:
                 volume=float(self.volume_var.get()),
                 clock=(7_987_200 if p == "gbgm" else 8_000_000),
                 device=self._current_device(), loop=self.loop_var.get(),
+                vgm_path=vgm_path,
             )
         except ValueError as e:
             raise ValueError(self.t("parameter_error").format(err=e))
@@ -535,6 +545,32 @@ class App:
             self.status_var.set(self.t("exported").format(path=p))
         except Exception as e:
             messagebox.showerror("OPNA-RT", str(e))
+
+    def _export_vgm(self):
+        p = filedialog.asksaveasfilename(defaultextension=".vgm",
+                                         filetypes=[("VGM", "*.vgm")])
+        if not p:
+            return
+        self._stop()
+        tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+        tmp.close()
+        s = None
+        try:
+            s = Session(self._config(vgm_path=p))
+            self._save_settings()
+            self.status_var.set(self.t("exporting_vgm"))
+            self.root.update()
+            s.render_wav(tmp.name)
+            self.status_var.set(self.t("exported_vgm").format(path=p))
+        except Exception as e:
+            messagebox.showerror("OPNA-RT", str(e))
+        finally:
+            if s is not None:
+                s.close()
+            try:
+                os.unlink(tmp.name)
+            except OSError:
+                pass
 
     def _on_close(self):
         self._save_settings()

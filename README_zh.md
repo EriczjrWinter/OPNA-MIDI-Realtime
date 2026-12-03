@@ -115,6 +115,33 @@ WOPN、鼓 WOPN、RHY 目录都是路径输入。
   `Master`/`Bank gain` ±12 dB；
 - 设备、循环、seek、导出、`gui_config.json` 记忆都在。
 
+## VGM 导出
+
+VGM 导出的是 **单颗 YM2608（OPNA）**，不是双芯片 VGM：
+
+```bash
+python rtplayer.py song.mid --profile ibgm --rhythm-dir RHY \
+  --export out.wav --vgm out.vgm
+
+python vgm_export.py song.mid out.vgm --profile ibgm --rhythm-dir RHY
+```
+
+  `0x56` = port 0，`0x57` = port 1，不写 `0xA6/0xA7`；
+- `gbgm`/`opn` 本来就是单芯片；
+- RHY 只写寄存器（`0x10/0x11/0x18-0x1B`），采样来自 YM2608 内置 rhythm ROM；
+  `RHY/*.wav` 不会写进 VGM，标准 VGM 也没有 RHY ROM 数据块；
+- GUI 的 `Export VGM` 按钮可以直接导出。
+
+### VGM 教训：`0x28` 是 port 0 寄存器
+
+YM2608 的 key-on `0x28` 属于 port 0，通道位是全局 0-6；port 1 的 `0x28`
+不是 key-on。第二个 3 通道实例必须把 `0x57 0x28` 搬到 `0x56 0x28`，
+低四位 +4；其余 port 1 写继续走 `0x57`。
+
+已知可用的单 OPNA VGM（`AZUMI.VGM`）有 2,790 条 `0x57` 写，但
+`0x57 0x28` 是 0；所有 key-on 都是 `0x56 0x28`，通道 0-6。
+寄存器数量/逐字节一致不能证明播放正确，必须用已知正常文件和最小探针验证。
+
 ## WOPN 加载
 
 WOPN 现在只给 `opn` 用；`necopn` / `ibgm` / `gbgm` 都用各自的驱动表。

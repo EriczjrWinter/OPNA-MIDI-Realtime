@@ -127,6 +127,37 @@ Controls enable/disable per profile:
 are gains (right = louder). Device, loop, seek, export and settings are stored
 in `gui_config.json`.
 
+## VGM export
+
+VGM export writes a **single YM2608 (OPNA)** stream, not a two-chip VGM:
+
+```bash
+python rtplayer.py song.mid --profile ibgm --rhythm-dir RHY \
+  --export out.wav --vgm out.vgm
+
+python vgm_export.py song.mid out.vgm --profile ibgm --rhythm-dir RHY
+```
+
+- `necopn`/`ibgm` use two logical 3-channel instances; they are merged into
+  one chip: `0x56` = port 0, `0x57` = port 1, no `0xA6/0xA7`;
+- `gbgm`/`opn` are already single-chip;
+- RHY is register writes only (`0x10/0x11/0x18-0x1B`); the YM2608
+  rhythm ROM is built into the chip/core. Our `RHY/*.wav` files are not VGM
+  data and are not embedded; standard VGM has no RHY-ROM data block;
+- GUI has an `Export VGM` button next to `Export WAV`.
+
+### VGM lesson: `0x28` is a port-0 register
+
+YM2608 key-on `0x28` belongs to port 0; its channel bits are global 0-6.
+Port 1 `0x28` is not a key-on. For the second 3-channel instance, the VGM
+exporter must move `0x57 0x28` to `0x56 0x28` and add 4 to the low nibble;
+all other port-1 writes stay on `0x57`.
+
+A known-good single-OPNA VGM (`AZUMI.VGM`) has 2,790 `0x57` writes but zero
+`0x57 0x28`; every key-on is `0x56 0x28` with channels 0-6. Byte-identical
+register counts do not prove playback: always verify with a known-good file
+and a minimal probe.
+
 ## WOPN loading
 
 WOPN is used only by `opn`.

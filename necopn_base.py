@@ -126,6 +126,7 @@ class Voice:
 class Slot:
     note: int = 0
     midi_ch: int = 0
+    velocity: int = 0
     unknown: int = 0
     active: bool = False
     serial: int = 0
@@ -343,6 +344,7 @@ class NecopnSystem:
         slot = self.slots[ch]
         slot.note = note
         slot.midi_ch = midi_ch
+        slot.velocity = velocity
         slot.active = True
         self.serial += 1
         slot.serial = self.serial

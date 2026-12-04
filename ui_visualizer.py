@@ -732,13 +732,13 @@ class Visualizer:
         canvas.bind("<Configure>",
                     lambda e: canvas.itemconfigure(win, width=e.width))
         self.debug_canvas = canvas
-        headers = ("key", "MIDI", "note", "prog", "alg", "TL", "REG LVL", "M", "S")
+        headers = ("key", "MIDI", "note", "vel", "prog", "alg", "TL", "REG LVL", "M", "S")
         for c, h in enumerate(headers):
             tk.Label(f, text=h, bg=DOS_BLACK, fg=DOS_LIGHTGRAY,
                      font=(UI_FONT_FAMILY, 8)).grid(row=0, column=c, sticky="w", padx=2)
         for i in range(10):
             d = {}
-            for c, name in enumerate(("key", "midi", "note", "prog", "alg", "tl", "lvl")):
+            for c, name in enumerate(("key", "midi", "note", "vel", "prog", "alg", "tl", "lvl")):
                 lab = tk.Label(f, text="-", bg=DOS_BLACK, fg=DOS_LIGHTGRAY,
                                font=(UI_FONT_FAMILY, 9), anchor="w")
                 lab.grid(row=i + 1, column=c, sticky="w", padx=2)
@@ -751,8 +751,8 @@ class Visualizer:
                                fg=DOS_BLACK, relief="solid",
                                font=(UI_FONT_FAMILY, 8),
                                command=lambda k=None: None)
-            d["m"].grid(row=i + 1, column=7, padx=1)
-            d["s"].grid(row=i + 1, column=8, padx=1)
+            d["m"].grid(row=i + 1, column=8, padx=1)
+            d["s"].grid(row=i + 1, column=9, padx=1)
             self.debug_labels[i] = d
         tk.Label(f, text="RHY DRUMS", bg=DOS_BLACK, fg=DOS_LIGHTGRAY,
                  font=(UI_FONT_FAMILY, 8)).grid(row=12, column=0, columnspan=2,
@@ -1348,7 +1348,9 @@ class Visualizer:
         if self.session is None:
             return None
         prof = self.session.profile
-        return getattr(prof, "player", None) or getattr(prof, "system", None)
+        return (getattr(prof, "player", None)
+                or getattr(prof, "system", None)
+                or prof)
 
     @staticmethod
     def _slot_rows(p):
@@ -1356,21 +1358,43 @@ class Visualizer:
         if p is None:
             return rows
         slots = getattr(p, "slots", []) or []
+        vstates = getattr(p, "vstates", None)
         for i, s in enumerate(slots[:10]):
-            midi = getattr(s, "ch", getattr(s, "midi_ch", "-"))
-            note = getattr(s, "note", 0)
+            midi = getattr(s, "ch", getattr(s, "midi_ch", None))
+            if midi is None and hasattr(s, "raw"):
+                midi = getattr(s, "note", "-")
+            if midi is None:
+                midi = "-"
+            # IBGM keeps the driver's internal channel number in ``note``;
+            # ``raw`` is the real incoming MIDI note.
+            note = getattr(s, "raw", None)
+            if note is None:
+                note = getattr(s, "note", 0)
             vel = getattr(s, "vel", getattr(s, "velocity", 0))
             level = getattr(s, "level", 0)
             phase = getattr(s, "phase", 0)
             prog = getattr(s, "prog", getattr(s, "program", 0x7F))
+            alg = getattr(s, "alg", 0)
+            tl = list(getattr(s, "tl", []) or [])
+            # NECOPN only stores note/channel/active on Slot; the live
+            # operator TL lives in VoiceState, and the voice holds algorithm.
+            if vstates is not None and i < len(vstates):
+                vs = vstates[i]
+                if getattr(vs, "tl_base", None):
+                    tl = list(vs.tl_base[:4])
+                try:
+                    alg = p.current_voice(i).head & 7
+                except Exception:
+                    pass
+                if hasattr(p, "programs") and hasattr(s, "midi_ch"):
+                    prog = p.programs[s.midi_ch & 0x0F]
             active = getattr(s, "active", None)
             if active is None:
                 active = bool(getattr(s, "keyed", False) or note)
             rows.append({
                 "slot": i, "midi": midi, "note": note, "vel": vel,
                 "level": level, "phase": phase, "prog": prog,
-                "alg": getattr(s, "alg", 0),
-                "tl": list(getattr(s, "tl", []) or []),
+                "alg": alg, "tl": tl,
                 "active": bool(active),
             })
         return rows
@@ -1905,7 +1929,7 @@ class Visualizer:
             if d is None:
                 continue
             if i >= len(slots):
-                for name in ("key", "midi", "note", "prog", "alg", "tl", "lvl"):
+                for name in ("key", "midi", "note", "vel", "prog", "alg", "tl", "lvl"):
                     d[name].config(text="")
                 d["m"].config(text="[ ]", state="disabled")
                 d["s"].config(text="[ ]", state="disabled")
@@ -1915,6 +1939,7 @@ class Visualizer:
             d["key"].config(text=key)
             d["midi"].config(text=str(r.get("midi", "-")))
             d["note"].config(text=f"{r.get('note', 0):3d}")
+            d["vel"].config(text=f"{r.get('vel', 0):3d}")
             d["prog"].config(text=f"0x{r.get('prog', 0x7F) & 0xFF:02X}")
             d["alg"].config(text=f"{r.get('alg', 0)}")
             tl = r.get("tl") or []

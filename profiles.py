@@ -21,10 +21,17 @@ class Slot:
     midi_ch: int = 0
     note: int = 0
     active: bool = False
+    velocity: int = 0
+    tl: list = None
+    alg: int = 0
     serial: int = 0
     voice: object = None
     note_offset: int = 0
     program: int = 0
+
+    def __post_init__(self):
+        if self.tl is None:
+            self.tl = []
 
 
 class BaseProfile:
@@ -352,6 +359,7 @@ class OpnProfile(BaseProfile):
             self._stop_slot(slot)
         s.midi_ch = midi_ch
         s.note = note
+        s.velocity = velocity
         s.active = True
         s.program = self.programs[midi_ch]
         self.serial += 1
@@ -365,6 +373,8 @@ class OpnProfile(BaseProfile):
             s.note_offset = offset
             self.fm.load_voice(slot, inst.voice)
             self.fm.set_velocity(slot, VELOCITY_TABLE[velocity], gain)
+            s.tl = list(self.fm.tl[slot] or inst.voice.tl)
+            s.alg = inst.voice.head & 7
             n2 = note + offset
             if n2 < 0x5C:
                 self.fm.set_pitch(slot, n2, 0)
@@ -375,6 +385,8 @@ class OpnProfile(BaseProfile):
                 s.active = False
                 return
             s.voice = None
+            s.tl = []
+            s.alg = 0
             s.note_offset = offset
             self.ssg.note_on(slot - 3, note + offset, velocity,
                              self.programs[midi_ch])

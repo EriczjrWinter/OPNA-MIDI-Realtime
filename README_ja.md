@@ -126,6 +126,44 @@ port 1 の `0x28` は key-on ではない。2 つ目の 3 チャンネル・イ�
 レジスタ数が一致しても再生を保証しない。既知の正常ファイルと最小プローブで
 必ず確認する。
 
+## UI プレイヤー（任意）
+
+`OPNA-RT-UI.exe` は可視化プレイヤー版、`OPNA-RT.exe` は簡易版のままです。
+UI 版は Windows 専用です。
+
+追加されるもの：
+
+- **L0/L1**: トランスポート、シーク、時間、チャンネル状態、ピアノロール、ズーム、フォロー。
+- **L2**: オシロスコープ、スペクトル、レジスタログ。
+- **L3**: `REGS` / `DRIVER` / `WORK` / `DEBUG`。`WORK` は合成されたドライバ作業ビューで、PC-98 RAM ではありません。`DEBUG` には slot mute/solo、RHY 6 ドラム、FM program/algorithm/TL、レジスタ由来のレベルバーがあります。
+- **プレイリスト**: `PLAYLIST` で現在の MIDI フォルダを走査するドロワーを開きます。ダブルクリック/Enter で再生、`<` / `>` で移動、`Esc` で閉じます。
+- **最近使ったファイル**: `File > Recent`、最大 10 件。
+- **CRT**: Canvas 内だけの走査線と赤/青の色収差。入力を塞ぐオーバーレイは使いません。
+- **エクスポート**: WAV/VGM をワーカースレッドで書き出し、進捗表示とキャンセルに対応。
+
+操作：
+
+- Space: 再生/一時停止、Left/Right: 5 秒シーク、Home/End: 先頭/末尾、Ctrl+O: 開く。
+- `LOOP` は曲全体、`FOLLOW` はピアノロールのページ追従です。
+
+設定は `%APPDATA%\OPNA-RT-UI\ui_config.json` に別保存されます（profile、bank、RHY、device、音量、SSG/RHY、loop、remap、follow、zoom、geometry、最近使ったファイル、CRT）。
+
+既知の制限：
+
+- ドラッグ＆ドロップ非対応；
+- A/B 区間ループ非対応（曲全体ループのみ）；
+- プレイリストはフォルダ走査のみで永続化されません；
+- L4（実 PC-98 CPU/RAM）は意図的に未実装です。
+
+ビルド：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build_exe_ui.ps1
+```
+
+OFL-1.1 の Cubic 11 ピクセルフォントを同梱しています。
+`fonts/Cubic-11-NOTICE.txt` と <https://github.com/ACh-K/Cubic-11> を参照。
+
 ## WOPN 読み込み
 
 WOPN は `opn` 専用です。

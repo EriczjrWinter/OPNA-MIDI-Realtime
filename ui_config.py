@@ -1,0 +1,56 @@
+# -*- coding: utf-8 -*-
+"""Small separate config store for the experimental UI player."""
+from __future__ import annotations
+
+import json
+import os
+
+APP_DIR = "OPNA-RT-UI"
+FILE = "ui_config.json"
+
+DEFAULTS = {
+    "profile": "ibgm",
+    "bank": "",
+    "rhythm": "",
+    "device": 0,
+    "volume": 1.0,
+    "ssg_atten_db": 2.0,
+    "drum_atten_db": 0.0,
+    "loop": False,
+    "ibgm_remap": "off",
+    "follow": True,
+    "zoom": 1.0,
+    "geometry": "1500x880",
+    "recent": [],
+    "crt": False,
+}
+
+
+def path() -> str:
+    base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    return os.path.join(base, APP_DIR, FILE)
+
+
+def load() -> dict:
+    data = dict(DEFAULTS)
+    try:
+        with open(path(), "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        if isinstance(raw, dict):
+            data.update({k: raw[k] for k in DEFAULTS if k in raw})
+    except Exception:
+        pass
+    return data
+
+
+def save(data: dict) -> None:
+    p = path()
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        payload = {k: data.get(k, DEFAULTS[k]) for k in DEFAULTS}
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, p)
+    except Exception:
+        pass

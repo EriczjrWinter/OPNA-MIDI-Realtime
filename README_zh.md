@@ -142,6 +142,43 @@ YM2608 的 key-on `0x28` 属于 port 0，通道位是全局 0-6；port 1 的 `0x
 `0x57 0x28` 是 0；所有 key-on 都是 `0x56 0x28`，通道 0-6。
 寄存器数量/逐字节一致不能证明播放正确，必须用已知正常文件和最小探针验证。
 
+## UI 播放器（可选）
+
+`OPNA-RT-UI.exe` 是可視化播放器版，`OPNA-RT.exe` 仍然是简洁版。UI 版仅支持 Windows。
+
+UI 版增加：
+
+- **L0/L1**：播放控制、seek、时间、通道状态、钢琴卷帘、缩放、follow。
+- **L2**：示波器、频谱、寄存器日志。
+- **L3**：`REGS` / `DRIVER` / `WORK` / `DEBUG`。`WORK` 是合成的驱动工作区视图，不是 PC-98 RAM；`DEBUG` 提供槽位 mute/solo、RHY 六个鼓、FM program/algorithm/TL，以及由寄存器估算的 REG LVL。
+- **播放列表**：`PLAYLIST` 打开抽屉，扫描当前 MIDI 目录；双击或回车加载，`<` / `>` 切换，`Esc` 关闭。
+- **最近文件**：`File > Recent`，最多 10 条。
+- **CRT**：可选的 Canvas 内扫描线和红/蓝色差；不使用会挡鼠标的覆盖窗口。
+- **导出**：WAV/VGM 在后台线程导出，带进度和取消。
+
+操作：
+
+- 空格：播放/暂停；左右键：±5 秒；Home/End：开头/结尾；Ctrl+O：打开。
+- `LOOP` 是整首循环；`FOLLOW` 让钢琴卷帘按页跟随播放头。
+
+配置单独保存在 `%APPDATA%\OPNA-RT-UI\ui_config.json`：profile、bank、RHY、设备、音量、SSG/RHY 衰减、loop、remap、follow、缩放、窗口尺寸、最近文件、CRT。
+
+已知限制：
+
+- 不支持拖入文件；
+- 不支持 A/B 区间循环，只有整首 Loop；
+- 播放列表只是当前目录扫描，不会保存成播放列表；
+- L4（真实 PC-98 CPU/RAM）有意不做。
+
+构建：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build_exe_ui.ps1
+```
+
+内置 OFL-1.1 的 Cubic 11 点阵字体，见 `fonts/Cubic-11-NOTICE.txt` 和
+<https://github.com/ACh-K/Cubic-11>。
+
 ## WOPN 加载
 
 WOPN 现在只给 `opn` 用；`necopn` / `ibgm` / `gbgm` 都用各自的驱动表。

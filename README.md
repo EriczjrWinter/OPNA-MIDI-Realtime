@@ -158,6 +158,50 @@ A known-good single-OPNA VGM (`AZUMI.VGM`) has 2,790 `0x57` writes but zero
 register counts do not prove playback: always verify with a known-good file
 and a minimal probe.
 
+## UI player (optional)
+
+`OPNA-RT-UI.exe` is the visualizer/player build; `OPNA-RT.exe` remains the
+simple player. The UI build is Windows-only.
+
+What it adds:
+
+- **L0/L1**: transport, seek, time, channel activity, piano roll, zoom, follow.
+- **L2**: oscilloscope, spectrum and register log.
+- **L3**: `REGS`, `DRIVER`, `WORK` and `DEBUG` panes. `WORK` is a synthetic
+  driver-work view, not PC-98 RAM. `DEBUG` has slot mute/solo, six RHY drum
+  lamps, FM program/algorithm/TL, and a register-derived level bar.
+- **Playlist**: `PLAYLIST` opens a drawer that scans the current MIDI folder;
+  double-click or Enter loads a track, `<` / `>` steps, `Esc` closes it.
+- **Recent files**: `File > Recent`, up to 10 entries.
+- **CRT**: optional canvas-only scanlines plus red/blue chromatic fringing.
+  It never uses a blocking overlay window.
+- **Export**: WAV/VGM export runs in a worker thread with progress and cancel.
+
+Transport:
+
+- Space: play/pause; Left/Right: seek 5 s; Home/End: start/end; Ctrl+O: open.
+- `LOOP` loops the whole song; `FOLLOW` pages the piano roll with the playhead.
+
+Settings persist in `%APPDATA%\OPNA-RT-UI\ui_config.json` (profile, bank, RHY,
+device, volume, SSG/RHY attenuation, loop, remap, follow, zoom, geometry,
+recent files, CRT).
+
+Known limitations:
+
+- no drag-and-drop;
+- no A/B loop region, only whole-song loop;
+- the playlist is a folder scan and is not persisted;
+- L4 (real PC-98 CPU/RAM) is intentionally not implemented.
+
+Build:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build_exe_ui.ps1
+```
+
+The UI bundles the OFL-1.1 Cubic 11 pixel font; see
+`fonts/Cubic-11-NOTICE.txt` and <https://github.com/ACh-K/Cubic-11>.
+
 ## WOPN loading
 
 WOPN is used only by `opn`.

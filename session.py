@@ -237,7 +237,7 @@ class Session:
         return self.renderer.frame / self.renderer.sr
 
     def render_wav(self, path: str, sr_out: Optional[int] = None,
-                   progress=None) -> str:
+                   progress=None, cancel=None) -> str:
         sr = int(sr_out or self.cfg.sr_out)
         self._reset_runtime()
         self._make_renderer()
@@ -250,6 +250,8 @@ class Session:
             w.setsampwidth(2)
             w.setframerate(sr)
             while not r.done:
+                if cancel is not None and cancel():
+                    break
                 chip = r.render(512)
                 out = res.process(chip)
                 if out.shape[0]:

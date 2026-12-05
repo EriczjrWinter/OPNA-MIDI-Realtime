@@ -254,7 +254,7 @@ class IbgmPlayer:
     def __init__(self, tables=None, preamble=None, rhythm=True, opna=None,
                  fix_fm2=True, fix_rhy_oob=True, fix_ssg_a=True,
                  fix_volume=True, fix_noteoff=True, remap_channels=False, fix_drum_map=False, gm_extras=True,
-                 fix_retrigger=True):
+                 poly=False, fix_retrigger=True):
         """rhythm=False：没有 RHY 的机器 → 走 SSG 鼓兜底；
         opna=False：不是 86 板（YM2203 / 26K）→ ch3-5 完全不出声、不做 pan。"""
         t = tables if tables is not None else json.loads(TABLES_PATH.read_text(encoding='utf-8'))
@@ -292,6 +292,18 @@ class IbgmPlayer:
         self.fix_drum_map = fix_drum_map
         self.gm_extras = gm_extras
         self.fix_retrigger = fix_retrigger
+        self.poly = ('steal' if poly == 'steal'
+                     else ('borrow' if poly in (True, 'borrow') else False))
+        self.poly_lane = {}        # (通道, 音高) -> 借来的槽
+        self.ch_prog = {ch: 0 for ch in range(16)}       # 通道 -> program
+        self.ch_vol = {ch: 0x64 for ch in range(16)}     # 通道 -> CC7
+        self.ch_expr = {ch: 0x7F for ch in range(16)}    # 通道 -> CC11
+        self.ch_pan = {ch: 0x40 for ch in range(16)}     # 通道 -> CC10
+        self.lane_pan_dirty = set()  # 被借用/溢出改过 pan 的槽
+        self.lane_pan_value = {}     # 槽 -> 最后写过的声像寄存器值
+        self.lane_since = {}       # 槽 -> 最近 key-on tick
+        self.poly_steals = 0
+        self.poly_min_age = 8
         self.master_tl = 0
         self.chmap = {}
         # 动态溢出分配（remap_channels == 'dynamic' 时用）
@@ -446,6 +458,101 @@ class IbgmPlayer:
         self.slots[ch].fnum_extra = 0x8000
         self.key_off(ch)
 
+    # ---- 同通道 poly：借空闲 FM 槽 -------------------------------------
+    def _ov_drop_lane(self, lane):
+        key = self.ov_owner.pop(lane, None)
+        if key is not None:
+            self.ov_lane.pop(key, None)
+        self.ov_order.pop(lane, None)
+
+    def _poly_drop_lane(self, lane):
+        for k in [k for k, v in self.poly_lane.items() if v == lane]:
+            self.poly_lane.pop(k, None)
+
+    def _pan_reg(self, ch):
+        pv = self.ch_pan.get(ch, 0x40)
+        return 0x80 if pv < 0x20 else (0xC0 if pv < 0x60 else 0x40)
+
+    def _write_lane_pan(self, lane, source_ch, dirty=False):
+        if lane >= 6 or not self.opna:
+            return
+        pan = self._pan_reg(source_ch)
+        if self.lane_pan_value.get(lane) != pan:
+            self._w(lane, 0xB4 + lane, pan)
+            self.lane_pan_value[lane] = pan
+        if dirty:
+            self.lane_pan_dirty.add(lane)
+
+    def _reclaim_fixed_lane(self, ch):
+        """A fixed FM channel has priority over overflow/poly on its own lane."""
+        had_ov = self.ov_owner.get(ch) is not None
+        had_poly = any(v == ch and k[0] != ch for k, v in self.poly_lane.items())
+        if not (had_ov or had_poly):
+            return
+        self._ov_drop_lane(ch)
+        self._poly_drop_lane(ch)
+        self.key_off(ch)
+        self.slots[ch].fnum_extra = 0
+        self.slots[ch].keyed = False
+
+    def _poly_pick(self, ch):
+        """在 FM 槽 0-5 里找一个当前没在响的（不碰 SSG）。"""
+        for lane in range(6):
+            if lane == ch:
+                continue
+            if not self.slots[lane].keyed:
+                self._ov_drop_lane(lane)
+                self._poly_drop_lane(lane)
+                return lane
+        if self.poly == 'steal':
+            cand = []
+            for lane in range(6):
+                if lane == ch:
+                    continue
+                if not self.slots[lane].keyed:
+                    continue
+                age = self.cur_tick - self.lane_since.get(lane, 0)
+                if age < self.poly_min_age:
+                    continue
+                owner = self.slots[lane].note
+                cand.append((owner, age, lane))
+            if cand:
+                owner, age, lane = max(cand, key=lambda t: (t[0], -t[1]))
+                if owner >= ch:
+                    self.poly_steals += 1
+                    self.key_off(lane)
+                    self.slots[lane].fnum_extra = 0
+                    self._ov_drop_lane(lane)
+                    self._poly_drop_lane(lane)
+                    return lane
+        return None
+
+    def _poly_on(self, ch, lane, note, vel):
+        sl = self.slots[lane]
+        home = self.slots[ch]
+        sl.program = self.ch_prog.get(ch, home.program) & 0x7F
+        sl.volume = self.ch_vol.get(ch, home.volume)
+        sl.expr = self.ch_expr.get(ch, home.expr)
+        sl.note = ch
+        sl.raw = note
+        sl.set_velocity(vel)
+        sl.note_byte = self._note_byte(note)
+        sl.vib = 0
+        sl.fnum_extra = 0
+        sl.held = False
+        self.load_voice(lane)
+        self.poly_lane[(ch, note)] = lane
+        self.write_tl(lane)
+        self._write_lane_pan(lane, ch, dirty=True)
+        self.fm_fnum(lane, keyon=True)
+
+    def _poly_release(self, ch):
+        for key in [k for k in self.poly_lane if k[0] == ch]:
+            lane = self.poly_lane.pop(key)
+            self.key_off(lane)
+            self.slots[lane].fnum_extra = 0
+            self.slots[lane].held = False
+
     def _key(self, ch, data):
         """0x2841 的 key 寄存器写入。
 
@@ -472,6 +579,7 @@ class IbgmPlayer:
         self._key(ch, 0xF0 | (ch if ch < 3 else ch - 3))
         if ch < 6:
             self.slots[ch].keyed = True
+            self.lane_since[ch] = self.cur_tick
 
     def key_off(self, ch):
         self._key(ch, ch if ch < 3 else ch - 3)
@@ -710,26 +818,73 @@ class IbgmPlayer:
             return
         if k == 'cpress':
             return
-        ch = ev.ch
+        orig_ch = ev.ch
+        ch = orig_ch
         # 通道规划要在 'ch > 9 丢掉' 之前做，否则 ch10-15 永远到不了这里
+        from_ov = False
         if ch >= 10 and self.remap_channels == 'dynamic':
             ch = self._ov(ch, ev)
+            from_ov = True
             if ch is None:
                 return
         elif self.chmap:
             ch = self.chmap.get(ch, ch)
+            from_ov = orig_ch >= 10
             if ch is None:
                 return
         if ch > 9:
             return
         s = self.slots[ch] if ch < N_SLOTS else None
+        if (not from_ov) and self.chmap and orig_ch >= 10:
+            pass
+        elif from_ov and self.chmap and orig_ch >= 10 and k == 'note':
+            # static remap is a fixed mapping; track lane ownership for this
+            # overflow note so a fixed channel can reclaim it later.
+            key = (orig_ch, ev.a)
+            if ev.b:
+                self._ov_drop_lane(ch)
+                self._poly_drop_lane(ch)
+                if ch < 6:
+                    self.key_off(ch)
+                    self.slots[ch].fnum_extra = 0
+                    self.slots[ch].keyed = False
+                self.ov_owner[ch] = key
+                self.ov_lane[key] = ch
+                self.ov_order.pop(ch, None)
+            else:
+                if self.ov_lane.get(key) == ch:
+                    self.ov_lane.pop(key, None)
+                    self.ov_owner.pop(ch, None)
+                    self.ov_order.pop(ch, None)
         if k == 'pc':
+            if orig_ch < 16:
+                self.ch_prog[orig_ch] = ev.a & 0x7F
             if ch < 9:
                 s.program = ev.a & 0x7F
             return
         if k == 'note':
             if ch < 6:
                 if ev.b:
+                    if not from_ov:
+                        self._reclaim_fixed_lane(ch)
+                    # A fixed channel may be reclaiming a lane that an
+                    # overflow voice or poly borrow left its own state in.
+                    # Restore channel state before load_voice/key-on.
+                    if not from_ov:
+                        if ch in self.ch_prog:
+                            s.program = self.ch_prog[ch]
+                        if ch in self.ch_vol:
+                            s.volume = self.ch_vol[ch]
+                        if ch in self.ch_expr:
+                            s.expr = self.ch_expr[ch]
+                        if ch in self.lane_pan_dirty:
+                            self._write_lane_pan(ch, ch)
+                            self.lane_pan_dirty.discard(ch)
+                    if not from_ov and self.poly and s.keyed and s.raw != ev.a:
+                        lane = self._poly_pick(ch)
+                        if lane is not None:
+                            self._poly_on(ch, lane, ev.a, ev.b)
+                            return
                     s.note = ch
                     s.raw = ev.a
                     s.set_velocity(ev.b)
@@ -739,6 +894,16 @@ class IbgmPlayer:
                     self.load_voice(ch)
                     self.fm_fnum(ch, keyon=True)
                 else:
+                    if self.poly:
+                        lane = self.poly_lane.pop((ch, ev.a), None)
+                        if lane is not None:
+                            if self.gm_extras and s.sustain:
+                                self.slots[lane].held = True
+                                self.poly_lane[(ch, ev.a)] = lane
+                                return
+                            self.key_off(lane)
+                            self.slots[lane].fnum_extra = 0
+                            # 不 return：本通道自己的槽如果有同一个音也要放掉
                     # 驱动是"软释放"（0x3593 调 0x2B70，力度归零才 key off），
                     # 复刻这里直接 key off：GM 文件常用"先 on 新音、再 off 旧音"的
                     # 同 tick 顺序，那样会把刚起的新音立刻掐掉（HIRAGI_06 的整段静音）。
@@ -760,7 +925,14 @@ class IbgmPlayer:
                 elif not self.rhythm:
                     self._w0(0x08, 0)          # 关 SSG 鼓（通道 A 音量）
                 return
-            # ch 6-8 → SSG
+            # ch 6-8 → SSG：固定映射优先。占着这个槽的溢出音直接作废，
+            # 否则它后面的 note-off 会把 ch6-8 的音掐掉。
+            if not from_ov and self.ov_owner.get(ch) is not None:
+                self._ov_drop_lane(ch)
+                self.slots[ch].phase = 0xFF
+                self.slots[ch].note = 0
+                self.slots[ch].level = 0
+                self._w0(self.SSG_CH[ch][1], 0)
             s.set_velocity(ev.b)
             if ev.b:
                 s.raw = ev.a
@@ -772,7 +944,7 @@ class IbgmPlayer:
                 s.phase = 0xFF
             return
         if k == 'cc':
-            self._cc(ch, ev.a, ev.b)
+            self._cc(ch, ev.a, ev.b, orig_ch)
             return
         if k == 'bend':
             if ch >= 9:
@@ -795,6 +967,7 @@ class IbgmPlayer:
             if lane in self.ov_owner:
                 continue
             if not self._ov_busy(lane):
+                self._poly_drop_lane(lane)
                 return lane
         # 没有空闲：抢最早分给溢出通道的那个
         if self.ov_order:
@@ -802,6 +975,7 @@ class IbgmPlayer:
             key = self.ov_owner.pop(lane, None)
             if key is not None:
                 self.ov_lane.pop(key, None)
+            self._poly_drop_lane(lane)
             return lane
         return None
 
@@ -809,10 +983,28 @@ class IbgmPlayer:
         """把 ch10-15 的事件映射到一个槽；返回 None 表示这条事件丢掉。"""
         if ev.kind == 'pc':
             self.ov_prog[ch] = ev.a & 0x7F
+            self.ch_prog[ch] = ev.a & 0x7F
             return None
         if ev.kind == 'cc':
             if ev.a == 7:
                 self.ov_vol[ch] = ev.b
+                self.ch_vol[ch] = ev.b
+            elif ev.a == 11:
+                self.ch_expr[ch] = ev.b
+            elif ev.a == 10:
+                self.ch_pan[ch] = ev.b
+            elif ev.a in (0x78, 0x7B):
+                for key in [k for k in self.ov_lane if k[0] == ch]:
+                    lane = self.ov_lane.pop(key)
+                    if self.ov_owner.get(lane) == key:
+                        self.ov_owner.pop(lane, None)
+                        self.ov_order.pop(lane, None)
+                    if lane < 6:
+                        self.key_off(lane)
+                        self.slots[lane].fnum_extra = 0
+                    else:
+                        self.slots[lane].phase = 0xFF
+                        self._w0(self.SSG_CH[lane][1], 0)
             return None                      # 其它 CC（含 pan）暂不处理
         if ev.kind != 'note':
             return None
@@ -828,9 +1020,10 @@ class IbgmPlayer:
                 self.ov_serial += 1
                 self.ov_order[lane] = self.ov_serial
                 sl = self.slots[lane]
-                sl.program = self.ov_prog.get(ch, 0)
-                if ch in self.ov_vol:
-                    sl.volume = self.ov_vol[ch]
+                sl.program = self.ch_prog.get(ch, self.ov_prog.get(ch, 0)) & 0x7F
+                sl.volume = self.ch_vol.get(ch, self.ov_vol.get(ch, 0x64))
+                sl.expr = self.ch_expr.get(ch, 0x7F)
+                self._write_lane_pan(lane, ch, dirty=True)
             return lane
         lane = self.ov_lane.pop(key, None)
         if lane is not None and self.ov_owner.get(lane) == key:
@@ -860,13 +1053,15 @@ class IbgmPlayer:
         ah = (ah + 12) & 0xFF
         return (dl | ah) & 0xFF
 
-    def _cc(self, ch, cc, val):
+    def _cc(self, ch, cc, val, state_ch=None):
         # 驱动 0x347B：ch >= 9 一律忽略（0x34AE 那个 [0x1F35] 写入实际到不了）
         if ch >= 9:
             return
+        state_ch = ch if state_ch is None else state_ch
         s = self.slots[ch]
         if cc == 7:
             s.volume = val
+            self.ch_vol[state_ch] = val
             if ch < 6:
                 self.write_tl(ch)
             return
@@ -890,6 +1085,7 @@ class IbgmPlayer:
             return
         if cc == 11:                               # 表情
             s.expr = val
+            self.ch_expr[state_ch] = val
             if ch < 6:
                 self.write_tl(ch)
             return
@@ -902,14 +1098,19 @@ class IbgmPlayer:
                 s.held = False
                 if ch < 6:
                     self.key_off(ch)
+            if not s.sustain:
+                self._poly_release(ch)
             return
         if cc in (0x78, 0x7B):                     # All Sound Off / All Notes Off
             s.held = False
             if ch < 6:
                 self.key_off(ch)
+            self._poly_release(ch)
             return
         if cc == 0x79:                             # Reset All Controllers
             s.volume, s.expr, s.mod, s.sustain = 0x64, 0x7F, 0, False
+            self.ch_vol[state_ch] = 0x64
+            self.ch_expr[state_ch] = 0x7F
             s.held = False
             s.bend = 0
             if ch < 6:
@@ -920,9 +1121,14 @@ class IbgmPlayer:
                 s.sens = val
             return
         if cc == 10:
-            if ch < 6 and self.opna:              # 0x34DF 的 bit3 门
-                pan = 0x80 if val < 0x20 else (0xC0 if val < 0x60 else 0x40)
-                self._w(ch, 0xB4 + ch, pan)
+            self.ch_pan[state_ch] = val
+            if ch < 6:
+                if self.opna:                      # 0x34DF 的 bit3 门
+                    pan = 0x80 if val < 0x20 else (0xC0 if val < 0x60 else 0x40)
+                    self._w(ch, 0xB4 + ch, pan)
+                    self.lane_pan_value[ch] = pan
+                    if state_ch != ch:
+                        self.lane_pan_dirty.add(ch)
             return
         if cc == 100:
             if ch < 9:
@@ -972,6 +1178,10 @@ class IbgmPlayer:
             sl.sustain = sl.held = False
             sl.bend = 0
             sl.rpn, sl.fine = 0xFF, 0
+        for ch in range(16):
+            self.ch_vol[ch] = 0x64
+            self.ch_expr[ch] = 0x7F
+            self.ch_pan[ch] = 0x40
         self.master_tl = 0
 
     def _end_of_track(self):
@@ -994,6 +1204,7 @@ class IbgmPlayer:
             self._w0(reg, 0)
         for ch in range(6):
             self.key_off(ch)
+        self.poly_lane.clear()
         for ch in range(6, 9):                     # 0x37DD 后半：相位 → 0xFF
             self.slots[ch].phase = 0xFF
 
@@ -1084,6 +1295,8 @@ def main():
     ap.add_argument('--no-opna', action='store_true', help='模拟非 86 板（ch3-5 不出声、不做 pan）')
     ap.add_argument('--no-gm-extras', action='store_true',
                     help='关掉 CC1/CC11/CC64/CC120-123 与 GS/GM Reset 支持')
+    ap.add_argument('--poly', choices=('off', 'borrow', 'steal'), default='off',
+                    help='同通道多声部：off / borrow / steal；只碰 FM 0-5')
     ap.add_argument('--remap-dynamic', action='store_true',
                     help='ch10-15 按“当下有没有在用”动态分配/抢占（NECOPN 式补偿）')
     ap.add_argument('--remap', action='store_true',
@@ -1119,6 +1332,8 @@ def main():
                    if not args.faithful else False,
                    fix_drum_map=args.gm_drums and not args.faithful,
                    gm_extras=not args.faithful and not args.no_gm_extras,
+                   poly=({'borrow': True, 'steal': 'steal'}.get(args.poly, False))
+                   if not args.faithful else False,
                    fix_retrigger=not args.faithful)
     out = p.render(data, max_seconds=args.max_seconds, max_loops=args.max_loops)
     print('曲: %s  寄存器写 %d 条（%.2f 秒）' % (Path(args.song).name, len(out), out[-1][0] if out else 0))

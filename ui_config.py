@@ -18,6 +18,7 @@ DEFAULTS = {
     "drum_atten_db": 0.0,
     "loop": False,
     "ibgm_remap": "off",
+    "ibgm_poly": "off",
     "follow": True,
     "zoom": 1.0,
     "geometry": "1500x880",

@@ -1,10 +1,20 @@
-# OPNA-RT
+# OPNA-RT v1.5
 
 [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md)
 
 A software player for the Yamaha YM2608 (OPNA) and OPN family. OPNA modes use
 faithful reimplementations of two PC-98 drivers: **NECOPN** and **IBGM**.
 OPN mode keeps a generic 3 FM + 3 SSG voice layout and a GBGM-derived profile.
+
+## v1.5 highlights
+
+- IBGM `REMAP` (`off / static / dynamic`) and independent `POLY`
+  (`off / borrow / steal`) are available in both players.
+- Remap/poly ownership and channel-state isolation: program, volume, expression
+  and pan are restored when a fixed channel reclaims a borrowed lane.
+- `OPNA-RT-UI.exe` adds the visualizer, DEBUG page, playlist drawer, CRT filter,
+  persistent settings and background export.
+- Long-session UI memory growth and DEBUG redraw churn were fixed.
 
 ## Profiles
 
@@ -161,7 +171,7 @@ and a minimal probe.
 ## UI player (optional)
 
 `OPNA-RT-UI.exe` is the visualizer/player build; `OPNA-RT.exe` remains the
-simple player. The UI build is Windows-only.
+simple player. The UI build is Windows-only. For the IBGM `REMAP` / `POLY` combinations, see [docs/IBGM-REMAP-POLY-STATE-ISOLATION.md](docs/IBGM-REMAP-POLY-STATE-ISOLATION.md).
 
 What it adds:
 
@@ -310,4 +320,3 @@ Wohlstand / libOPNMIDI. NECOPN and IBGM/GBGM models come from
 [necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) and
 [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers).
 WOPN banks, RHY samples and FM drum data are not included.
-

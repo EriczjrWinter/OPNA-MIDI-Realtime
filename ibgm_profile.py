@@ -12,11 +12,12 @@ class IbgmProfile:
     chip_mode = "opna"
 
     def __init__(self, core, banks=None, rhythm=None, ssg=None,
-                 rhythm_on: bool = True, remap_channels: bool | str = False, **kw):
+                 rhythm_on: bool = True, remap_channels: bool | str = False,
+                 poly: bool | str = False, **kw):
         self.core = core
         mode = remap_channels if remap_channels in ("static", "dynamic") else False
         self.player = IbgmPlayer(rhythm=bool(rhythm_on), opna=True,
-                                 remap_channels=mode)
+                                 remap_channels=mode, poly=poly)
         self._reset_player()
 
     def _reset_player(self) -> None:

@@ -1,10 +1,20 @@
-# OPNA-RT
+# OPNA-RT v1.5
 
 [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md)
 
 Yamaha YM2608 (OPNA) / OPN ファミリ向けのソフトウェア・プレイヤーです。
 OPNA モードは PC-98 ドライバ **NECOPN** と **IBGM** の忠実な再実装、
 OPN モードは汎用の 3 FM + 3 SSG と GBGM 由来のプロファイルです。
+
+## v1.5 ハイライト
+
+- IBGM の `REMAP`（`off / static / dynamic`）と独立した `POLY`
+  （`off / borrow / steal`）を両プレイヤーで選択可能；
+- remap / poly の所有権とチャネル状態の分離：固定チャネルが借用スロットを
+  取り戻すとき、program / volume / expression / pan を復元；
+- `OPNA-RT-UI.exe` に可視化、DEBUG ページ、プレイリスト、CRT フィルター、
+  設定保存、バックグラウンド書き出しを追加；
+- 長時間動作時の UI メモリ増加と DEBUG 再描画 churn を修正。
 
 ## プロファイル
 
@@ -129,7 +139,7 @@ port 1 の `0x28` は key-on ではない。2 つ目の 3 チャンネル・イ�
 ## UI プレイヤー（任意）
 
 `OPNA-RT-UI.exe` は可視化プレイヤー版、`OPNA-RT.exe` は簡易版のままです。
-UI 版は Windows 専用です。
+UI 版は Windows 専用です。IBGM の `REMAP` / `POLY` の組み合わせは [docs/IBGM-REMAP-POLY-STATE-ISOLATION.md](docs/IBGM-REMAP-POLY-STATE-ISOLATION.md) を参照してください。
 
 追加されるもの：
 
@@ -268,4 +278,3 @@ WOPN 形式は Wohlstand / libOPNMIDI。NECOPN と IBGM/GBGM のモデルは
 [necopn-drv-reverse](https://github.com/EriczjrWinter/necopn-drv-reverse) と
 [pc98-midi-drivers](https://github.com/EriczjrWinter/pc98-midi-drivers) に基づきます。
 WOPN 音色庫、RHY サンプル、FM ドラムデータは同梱しません。
-

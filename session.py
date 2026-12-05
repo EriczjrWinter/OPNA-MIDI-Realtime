@@ -36,6 +36,7 @@ class Config:
     gbgm_tick_hz: float = 0.0
     remap: bool = False
     ibgm_remap: str = "off"
+    ibgm_poly: str = "off"
     drum_atten_db: float = 0.0
     master_gain_db: float = 0.0
     volume: float = 1.0
@@ -108,6 +109,7 @@ class Session:
         elif cfg.profile == "ibgm":
             kwargs["rhythm_on"] = bool(cfg.rhythm_dir) and cfg.ibgm_rhy
             kwargs["remap_channels"] = cfg.ibgm_remap
+            kwargs["poly"] = cfg.ibgm_poly
         elif cfg.profile == "gbgm":
             kwargs["remap_channels"] = cfg.remap
             if cfg.gbgm_tick_hz > 0:

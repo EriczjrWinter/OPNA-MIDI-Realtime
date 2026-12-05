@@ -1,10 +1,20 @@
-# OPNA-RT
+# OPNA-RT v1.5
 
 [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md)
 
 OPNA（YM2608）软件播放器：NECOPN 的完整驱动 + IBGM 的原生复刻，外加
 OPN 模式的 3 FM + 3 SSG 和 GBGM 的 SSG 鼓。WOPN 只用于 OPN 模式；
 OPNA 的 NECOPN / IBGM 不再依赖 WOPN。
+
+## v1.5 更新
+
+- IBGM 的 `REMAP`（`off / static / dynamic`）和独立 `POLY`
+  （`off / borrow / steal`）在两个播放器里都可以选；
+- remap/poly 的归属隔离和通道状态隔离：固定通道收回借用槽时恢复
+  program、volume、expression、pan；
+- `OPNA-RT-UI.exe` 增加可视化、DEBUG 页、播放列表抽屉、CRT 滤镜、
+  配置持久化和后台导出；
+- 修复长时间运行 UI 内存增长和 DEBUG 重绘 churn。
 
 ## Profile
 
@@ -144,7 +154,7 @@ YM2608 的 key-on `0x28` 属于 port 0，通道位是全局 0-6；port 1 的 `0x
 
 ## UI 播放器（可选）
 
-`OPNA-RT-UI.exe` 是可視化播放器版，`OPNA-RT.exe` 仍然是简洁版。UI 版仅支持 Windows。
+`OPNA-RT-UI.exe` 是可視化播放器版，`OPNA-RT.exe` 仍然是简洁版。UI 版仅支持 Windows。IBGM 的 `REMAP` / `POLY` 组合说明见 [docs/IBGM-REMAP-POLY-STATE-ISOLATION.md](docs/IBGM-REMAP-POLY-STATE-ISOLATION.md)。
 
 UI 版增加：
 
@@ -291,4 +301,3 @@ OPNA SSG: `f = 2 MHz / (16 × TP)`，A4 TP = 284；`TP = 0` 按 4096。
 
 代码 MIT；fmgen 见 `core/LICENSE-fmgen.txt`；IBGM 驱动逆向代码来自
 `pc98-midi-drivers`，按其许可使用。WOPN、RHY 和 FM 鼓数据由用户自备。
-

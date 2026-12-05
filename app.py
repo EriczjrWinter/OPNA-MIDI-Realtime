@@ -132,6 +132,7 @@ class App:
         self.loop_var = tk.BooleanVar(value=False)
         self.ibgm_ssg_var = tk.BooleanVar(value=False)
         self.remap_var = tk.StringVar(value="off")
+        self.poly_var = tk.StringVar(value="off")
         self.device_var = tk.StringVar(value="Default")
         self.status_var = tk.StringVar(value=self.t("ready"))
         self.seek_var = tk.DoubleVar(value=0.0)
@@ -239,12 +240,22 @@ class App:
             frm, text=self.t("ibgm_ssg"), variable=self.ibgm_ssg_var,
             command=self._apply_profile_ui)
         self.ibgm_ssg_check.grid(row=6, column=1, sticky="w", pady=(8, 0))
+        remap_pf = ttk.Frame(frm)
+        remap_pf.grid(row=6, column=2, sticky="w", pady=(8, 0))
+        ttk.Label(remap_pf, text="REMAP").pack(side="left", padx=(0, 2))
         self.remap_combo = ttk.Combobox(
-            frm, textvariable=self.remap_var, state="readonly", width=8,
+            remap_pf, textvariable=self.remap_var, state="readonly", width=8,
             values=("off", "static", "dynamic"))
-        self.remap_combo.grid(row=6, column=2, sticky="w", pady=(8, 0))
+        self.remap_combo.pack(side="left")
         self.remap_combo.bind("<<ComboboxSelected>>",
                               lambda _e: self._apply_profile_ui())
+        ttk.Label(remap_pf, text="POLY").pack(side="left", padx=(8, 2))
+        self.poly_combo = ttk.Combobox(
+            remap_pf, textvariable=self.poly_var, state="readonly", width=7,
+            values=("off", "borrow", "steal"))
+        self.poly_combo.pack(side="left")
+        self.poly_combo.bind("<<ComboboxSelected>>",
+                             lambda _e: self._apply_profile_ui())
         ttk.Label(frm, text=self.t("device")).grid(row=6, column=3, sticky="e")
         self.device_combo = ttk.Combobox(frm, textvariable=self.device_var,
                                          state="readonly")
@@ -332,6 +343,8 @@ class App:
             state="normal" if p == "ibgm" else "disabled")
         self.remap_combo.configure(
             state="readonly" if p == "ibgm" else "disabled")
+        self.poly_combo.configure(
+            state="readonly" if p == "ibgm" else "disabled")
 
         self.ssg_info_var.set(self.t(f"info_{p}"))
 
@@ -394,6 +407,7 @@ class App:
                 ssg_drum_atten_db=24.0 - float(self.ssg_drum_atten_var.get()),
                 ibgm_rhy=not self.ibgm_ssg_var.get(),
                 ibgm_remap=self.remap_var.get(),
+                ibgm_poly=self.poly_var.get(),
                 drum_atten_db=24.0 - float(self.drum_atten_var.get()),
                 master_gain_db=float(self.master_var.get()),
                 volume=float(self.volume_var.get()),
@@ -439,6 +453,10 @@ class App:
         if rm not in ("off", "static", "dynamic"):
             rm = "static" if d.get("remap") else "off"
         self.remap_var.set(rm)
+        poly = d.get("ibgm_poly", "off")
+        if poly not in ("off", "borrow", "steal"):
+            poly = "off"
+        self.poly_var.set(poly)
         self.v_lang.set("中文" if self.lang == "zh" else "English")
         idx = int(d.get("device_index", 0))
         if 0 <= idx < len(self._devices):
@@ -465,6 +483,7 @@ class App:
             "lang": self.lang,
             "ibgm_rhy": not self.ibgm_ssg_var.get(),
             "ibgm_remap": self.remap_var.get(),
+            "ibgm_poly": self.poly_var.get(),
             "remap": False,
             "device_index": max(0, self.device_combo.current()),
         }

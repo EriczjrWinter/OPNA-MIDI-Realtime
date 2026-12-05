@@ -281,6 +281,8 @@ class Visualizer:
         self.playlist_visible = False
         self.playlist_paths = []
         self._frame = 0
+        self._ui_dirty = True
+        self._was_playing = False
         self.crt_on = bool(self.settings.get("crt", False))
         self.zoom = 1.0
         self.zoom_y = 1.0
@@ -290,6 +292,7 @@ class Visualizer:
         self.follow_var = tk.BooleanVar(master=root,
                                         value=bool(self.settings.get("follow", True)))
         self._audio_snapshot = np.zeros(0, dtype=np.int16)
+        self._ui_dirty = True
         self._paused_pos = None
         self._export_thread = None
         self._export_queue = None
@@ -492,6 +495,7 @@ class Visualizer:
         )
         self.follow_btn.pack(side="left", padx=8)
         self.remap_var = tk.StringVar(value=getattr(self.cfg, "ibgm_remap", "off") or "off")
+        self.poly_var = tk.StringVar(value=getattr(self.cfg, "ibgm_poly", "off") or "off")
         self.profile_var = tk.StringVar(value=self.cfg.profile)
         self.profile_combo = ttk.Combobox(bar, textvariable=self.profile_var, width=8,
                                           values=("necopn", "ibgm", "gbgm", "opn"),
@@ -505,6 +509,13 @@ class Visualizer:
                                         state="readonly")
         self.remap_combo.pack(side="left", padx=2)
         self.remap_combo.bind("<<ComboboxSelected>>", self._on_remap_changed)
+        tk.Label(bar, text="POLY", bg=DOS_DARKGRAY, fg=DOS_LIGHTGRAY).pack(
+            side="left", padx=(6, 2))
+        self.poly_combo = ttk.Combobox(
+            bar, textvariable=self.poly_var, width=7,
+            values=("off", "borrow", "steal"), state="disabled")
+        self.poly_combo.pack(side="left", padx=2)
+        self.poly_combo.bind("<<ComboboxSelected>>", self._on_poly_changed)
         self.status = tk.Label(bar, text="", bg=DOS_DARKGRAY, fg=DOS_LIGHTGRAY,
                                anchor="w")
         self.status.pack(side="left", fill="x", expand=True, padx=12)
@@ -581,11 +592,16 @@ class Visualizer:
     def _on_remap_changed(self, _event=None):
         self._reload_current()
 
+    def _on_poly_changed(self, _event=None):
+        self._reload_current()
+
     def _update_profile_controls(self):
         if not hasattr(self, "remap_combo"):
             return
         state = "readonly" if self.profile_var.get() == "ibgm" else "disabled"
         self.remap_combo.config(state=state)
+        if hasattr(self, "poly_combo"):
+            self.poly_combo.config(state=state)
 
     def _refresh_devices(self):
         names = ["Default"]
@@ -635,6 +651,7 @@ class Visualizer:
             chip_mode=chip,
             rhythm_dir=rhythm,
             ibgm_remap=(self.remap_var.get() if p == "ibgm" else "off"),
+            ibgm_poly=(self.poly_var.get() if p == "ibgm" else "off"),
             ssg_atten_db=float(self.ssg_atten_var.get()),
             drum_atten_db=float(self.rhy_atten_var.get()),
             device=self._current_device(),
@@ -732,7 +749,7 @@ class Visualizer:
         canvas.bind("<Configure>",
                     lambda e: canvas.itemconfigure(win, width=e.width))
         self.debug_canvas = canvas
-        headers = ("key", "MIDI", "note", "vel", "prog", "alg", "TL", "REG LVL", "M", "S")
+        headers = ("key", "MIDI*", "note", "vel", "prog", "alg", "TL", "REG LVL", "M", "S")
         for c, h in enumerate(headers):
             tk.Label(f, text=h, bg=DOS_BLACK, fg=DOS_LIGHTGRAY,
                      font=(UI_FONT_FAMILY, 8)).grid(row=0, column=c, sticky="w", padx=2)
@@ -746,11 +763,11 @@ class Visualizer:
             d["m"] = tk.Button(f, text="[ ]", width=2, bg=DOS_LIGHTGRAY,
                                fg=DOS_BLACK, relief="solid",
                                font=(UI_FONT_FAMILY, 8),
-                               command=lambda k=None: None)
+                               command=lambda idx=i: self._toggle_debug_mute(idx))
             d["s"] = tk.Button(f, text="[ ]", width=2, bg=DOS_LIGHTGRAY,
                                fg=DOS_BLACK, relief="solid",
                                font=(UI_FONT_FAMILY, 8),
-                               command=lambda k=None: None)
+                               command=lambda idx=i: self._toggle_debug_solo(idx))
             d["m"].grid(row=i + 1, column=8, padx=1)
             d["s"].grid(row=i + 1, column=9, padx=1)
             self.debug_labels[i] = d
@@ -915,6 +932,7 @@ class Visualizer:
             self.session.seek(t)
             self._last_pos = t
             self._paused_pos = None
+            self._ui_dirty = True
             self._set_follow_ui(True)
             if hasattr(self, "pause_btn"):
                 self.pause_btn.config(text="Pause")
@@ -977,6 +995,7 @@ class Visualizer:
         self.session = None
         self.notes = []
         self.cfg = cfg
+        self._reset_piano_pool()
         if hasattr(self, "midi_type_label"):
             self.midi_type_label.config(text="MIDI: --")
         if hasattr(self, "loop_var"):
@@ -994,6 +1013,8 @@ class Visualizer:
             self.rhythm_var.set(cfg.rhythm_dir)
         if hasattr(self, "remap_var") and cfg.profile == "ibgm" and cfg.ibgm_remap:
             self.remap_var.set(cfg.ibgm_remap)
+        if hasattr(self, "poly_var") and cfg.profile == "ibgm" and cfg.ibgm_poly:
+            self.poly_var.set(cfg.ibgm_poly)
         if hasattr(self, "ssg_atten_var"):
             self.ssg_atten_var.set(float(cfg.ssg_atten_db))
         if hasattr(self, "rhy_atten_var"):
@@ -1038,6 +1059,7 @@ class Visualizer:
                 self.session.seek(self._paused_pos)
                 self._paused_pos = None
             self.session.play()
+            self._ui_dirty = True
             self.tap = _current_tap
             if self.tap is not None:
                 self.tap.set_atten(self.cfg.ssg_atten_db, self.cfg.drum_atten_db)
@@ -1056,6 +1078,7 @@ class Visualizer:
             self._paused_pos = float(self.session.position() or 0.0)
             self.session.stop()
             self.playing = False
+            self._ui_dirty = True
             if hasattr(self, "pause_btn"):
                 self.pause_btn.config(text="Resume")
             self.status.config(text=f"paused at {self._paused_pos:6.2f}s")
@@ -1070,6 +1093,7 @@ class Visualizer:
                 pass
         self.playing = False
         self._paused_pos = None
+        self._ui_dirty = True
         if hasattr(self, "pause_btn"):
             self.pause_btn.config(text="Pause")
 
@@ -1233,9 +1257,15 @@ class Visualizer:
             self.channels.create_rectangle(x0 + 2, 55, x1 - 2, 66,
                                            outline="", fill=DOS_BLACK)
 
+    def _reset_piano_pool(self):
+        # Song switch: trim the old song's excess note items after the next
+        # draw. Do not delete the whole canvas, which creates Tk item churn
+        # and can leak more than it frees.
+        pool = getattr(self, "_piano_pool", None) or {}
+        self._trim_piano_pool = len(pool.get("notes", [])) > 2000
+
     def _draw_piano(self):
         c = self.piano
-        c.delete("all")
         w = max(1, c.winfo_width())
         h = max(1, c.winfo_height())
         left, right, top, bottom = 48, w - 8, 8, h - 24
@@ -1243,23 +1273,61 @@ class Visualizer:
         lo = self.note_lo
         hi = lo + self.note_span
         span = max(1, hi - lo)
-        # pitch grid / note names (visible pitch window)
+        if getattr(self, "_piano_pool", None) is None:
+            self._piano_pool = {"pitch_lines": [], "pitch_labels": [],
+                                "time_lines": [], "time_labels": [], "notes": []}
+
+        def ensure(pool, factory, count):
+            while len(pool) < count:
+                pool.append(factory())
+            return pool
+
+        # pitch grid / note names
+        pitch_data = []
         start_note = ((lo + 11) // 12) * 12
         for note in range(start_note, hi + 1, 12):
             y = top + (hi - note) / span * (bottom - top)
-            c.create_line(left, y, right, y, fill=DOS_DARKGRAY)
-            c.create_text(4, y, text=f"{note:3d}", anchor="w",
-                          fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 7))
+            pitch_data.append((note, y))
+        lines = ensure(self._piano_pool["pitch_lines"],
+                       lambda: c.create_line(0, 0, 0, 0, fill=DOS_DARKGRAY), len(pitch_data))
+        labels = ensure(self._piano_pool["pitch_labels"],
+                        lambda: c.create_text(0, 0, text="", anchor="w",
+                                              fill=DOS_LIGHTGRAY,
+                                              font=(UI_FONT_FAMILY, 7)), len(pitch_data))
+        for i, (note, y) in enumerate(pitch_data):
+            c.coords(lines[i], left, y, right, y)
+            c.itemconfigure(lines[i], state="normal")
+            c.coords(labels[i], 4, y)
+            c.itemconfigure(labels[i], text=f"{note:3d}", state="normal")
+        for i in range(len(pitch_data), len(lines)):
+            c.itemconfigure(lines[i], state="hidden")
+            c.itemconfigure(labels[i], state="hidden")
+
         # time grid
         step = max(0.1, dur / 12)
         t = t0
+        time_data = []
         while t <= t0 + dur + 1e-9:
             x = left + (t - t0) / dur * (right - left)
-            c.create_line(x, top, x, bottom, fill=DOS_DARKGRAY)
-            c.create_text(x + 2, bottom + 6, text=f"{t:.0f}", anchor="nw",
-                          fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 7))
+            time_data.append((t, x))
             t += step
-        # notes (clip to view)
+        tlines = ensure(self._piano_pool["time_lines"],
+                        lambda: c.create_line(0, 0, 0, 0, fill=DOS_DARKGRAY), len(time_data))
+        tlabels = ensure(self._piano_pool["time_labels"],
+                         lambda: c.create_text(0, 0, text="", anchor="nw",
+                                               fill=DOS_LIGHTGRAY,
+                                               font=(UI_FONT_FAMILY, 7)), len(time_data))
+        for i, (tv, x) in enumerate(time_data):
+            c.coords(tlines[i], x, top, x, bottom)
+            c.itemconfigure(tlines[i], state="normal")
+            c.coords(tlabels[i], x + 2, bottom + 6)
+            c.itemconfigure(tlabels[i], text=f"{tv:.0f}", state="normal")
+        for i in range(len(time_data), len(tlines)):
+            c.itemconfigure(tlines[i], state="hidden")
+            c.itemconfigure(tlabels[i], state="hidden")
+
+        # notes; reuse rectangles instead of deleting/recreating the layer.
+        visible = []
         for nt0, nt1, ch, note in self.notes:
             if not (lo <= note <= hi):
                 continue
@@ -1268,17 +1336,28 @@ class Visualizer:
             x0 = left + max(0.0, nt0 - t0) / dur * (right - left)
             x1 = left + min(dur, nt1 - t0) / dur * (right - left)
             y = top + (hi - note) / span * (bottom - top)
-            if self.crt_on:
-                # RGB fringing around the note bar.
-                c.create_rectangle(x0 - 1, y, max(x0, x1 - 1), y + 2,
-                                   outline="", fill=DOS_BLUE)
-                c.create_rectangle(x0 + 1, y, max(x0 + 2, x1 + 1), y + 2,
-                                   outline="", fill=DOS_RED)
-            c.create_rectangle(x0, y, max(x0 + 1, x1), y + 2,
-                               outline="", fill=CH_COLORS[ch % 16])
+            visible.append((x0, x1, y, ch))
+        notes = ensure(self._piano_pool["notes"],
+                       lambda: c.create_rectangle(0, 0, 0, 0, outline="",
+                                                  fill=DOS_LIGHTGRAY),
+                       len(visible))
+        for i, (x0, x1, y, ch) in enumerate(visible):
+            c.coords(notes[i], x0, y, max(x0 + 1, x1), y + 2)
+            c.itemconfigure(notes[i], fill=CH_COLORS[ch % 16], state="normal")
+        for i in range(len(visible), len(notes)):
+            c.itemconfigure(notes[i], state="hidden")
+        if getattr(self, "_trim_piano_pool", False):
+            keep = len(visible)
+            for item in notes[keep:]:
+                c.delete(item)
+            self._piano_pool["notes"] = notes[:keep]
+            self._trim_piano_pool = False
+
         # playhead
-        self.piano_playhead = c.create_line(left, top, left, bottom,
-                                            fill=DOS_WHITE, width=1)
+        if getattr(self, "piano_playhead", None) is None:
+            self.piano_playhead = c.create_line(left, top, left, bottom,
+                                                fill=DOS_WHITE, width=1)
+        c.coords(self.piano_playhead, left, top, left, bottom)
         self._crt_lines(c)
 
     def _draw_regs(self):
@@ -1359,6 +1438,8 @@ class Visualizer:
             return rows
         slots = getattr(p, "slots", []) or []
         vstates = getattr(p, "vstates", None)
+        poly_lane = getattr(p, "poly_lane", {}) or {}
+        lane_owner = {lane: key for key, lane in poly_lane.items()}
         for i, s in enumerate(slots[:10]):
             midi = getattr(s, "ch", getattr(s, "midi_ch", None))
             if midi is None and hasattr(s, "raw"):
@@ -1391,54 +1472,82 @@ class Visualizer:
             active = getattr(s, "active", None)
             if active is None:
                 active = bool(getattr(s, "keyed", False) or note)
+            src = lane_owner.get(i)
             rows.append({
                 "slot": i, "midi": midi, "note": note, "vel": vel,
                 "level": level, "phase": phase, "prog": prog,
-                "alg": alg, "tl": tl,
+                "alg": alg, "tl": tl, "borrowed": src is not None,
+                "poly_src": src,
                 "active": bool(active),
             })
         return rows
 
     def _draw_driver(self):
         c = self.driver
-        c.delete("all")
         w = max(1, c.winfo_width())
         h = max(1, c.winfo_height())
         if self.session is None:
             return
         p = self._driver_impl()
         profile = getattr(self.cfg, "profile", "?")
-        c.create_text(6, 5, text=f"DRIVER STATE — {profile}  (L3 model, not CPU)",
-                      anchor="nw", fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 7))
         cols = (("slot", 26), ("MIDI", 30), ("note", 32), ("vel", 32),
                 ("level", 52), ("phase", 42), ("prog", 38), ("on", 28))
-        x = 8
-        for name, width in cols:
-            c.create_text(x, 26, text=name, anchor="nw",
-                          fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 6))
-            x += width
-        rows = self._slot_rows(p)
-        for r_i, r in enumerate(rows):
-            y = 44 + r_i * 16
+        if not hasattr(self, "_driver_items"):
+            c.delete("all")
+            self._driver_items = {
+                "title": c.create_text(6, 5, text="", anchor="nw",
+                                       fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 7)),
+                "headers": [],
+                "rows": [],
+                "footer": c.create_text(8, h - 14, text="", anchor="nw",
+                                        fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 6)),
+            }
             x = 8
-            vals = (f"{r['slot']:02d}", str(r["midi"]), f"{r['note']:3d}",
-                    f"{r['vel']:3d}", f"0x{r['level']&0xFFFF:04X}",
-                    f"0x{r['phase']&0xFF:02X}", f"0x{r['prog']&0xFF:02X}",
+            for name, width in cols:
+                self._driver_items["headers"].append(
+                    c.create_text(x, 26, text=name, anchor="nw",
+                                  fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 6)))
+                x += width
+            for i in range(10):
+                x = 8
+                row = []
+                for name, width in cols:
+                    row.append(c.create_text(x, 44 + i * 16, text="", anchor="nw",
+                                             fill=DOS_LIGHTGRAY,
+                                             font=(UI_FONT_FAMILY, 7)))
+                    x += width
+                self._driver_items["rows"].append(row)
+        items = self._driver_items
+        c.coords(items["footer"], 8, h - 14)
+        c.itemconfigure(items["title"],
+                        text=f"DRIVER STATE — {profile}  (L3 model, not CPU)")
+        rows = self._slot_rows(p)
+        for i in range(10):
+            row = items["rows"][i]
+            if i >= len(rows):
+                for item in row:
+                    c.itemconfigure(item, text="", fill=DOS_LIGHTGRAY)
+                continue
+            r = rows[i]
+            midi_txt = str(r["midi"]) + ("*" if r.get("borrowed") else "")
+            vals = (f"{r['slot']:02d}", midi_txt, f"{r['note']:3d}",
+                    f"{r['vel']:3d}", f"0x{r['level'] & 0xFFFF:04X}",
+                    f"0x{r['phase'] & 0xFF:02X}", f"0x{r['prog'] & 0xFF:02X}",
                     "ON" if r["active"] else ".")
             color = DOS_BRIGHTGREEN if r["active"] else DOS_LIGHTGRAY
-            for (name, width), val in zip(cols, vals):
-                c.create_text(x, y, text=val, anchor="nw",
-                              fill=color if name == "on" else DOS_LIGHTGRAY,
-                              font=(UI_FONT_FAMILY, 7))
-                x += width
-        tick = getattr(p, "cur_tick", getattr(p, "global_tick", "?"))
-        t = getattr(p, "time", getattr(self.session, "total_sec", 0.0))
-        drum = getattr(p, "drum_ptr", None)
+            for item, val in zip(row, vals):
+                c.itemconfigure(item, text=val,
+                                fill=color if val == "ON" else DOS_LIGHTGRAY)
+        try:
+            tick = getattr(p, "cur_tick", getattr(p, "tick", 0))
+            t = getattr(p, "time", getattr(p, "t", 0.0))
+            drum = getattr(p, "drum_velocity", None)
+        except Exception:
+            tick, t, drum = 0, 0.0, None
         extra = f"tick={tick}  time={float(t):.3f}s"
         if drum is not None:
             extra += f"  drum={drum}"
-        c.create_text(8, h - 14, text=extra, anchor="nw",
-                      fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 6))
+        c.itemconfigure(items["footer"], text=extra)
         self._crt_lines(c)
 
     @staticmethod
@@ -1470,49 +1579,88 @@ class Visualizer:
         return vals
 
     def _draw_work(self, force: bool = False):
+        c = self.work
+        w = max(1, c.winfo_width())
+        h = max(1, c.winfo_height())
         if self.session is None:
             return
         now = time.monotonic()
         if not force and self.crt_on and now - self._work_last < 0.15:
             return
         self._work_last = now
-        c = self.work
-        c.delete("all")
-        w = max(1, c.winfo_width())
-        h = max(1, c.winfo_height())
-        c.create_text(6, 4, text="SYNTHETIC DRIVER WORK — not PC-98 RAM",
-                      anchor="nw", fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 7))
-        vals = self._work_values(self._driver_impl())
         cols, rows = 32, 16
         x0, y0 = 28, 42
         cw = max(4.0, (w - x0 - 4) / cols)
         ch = max(4.0, (h - y0 - 4) / rows)
-        for r in range(rows):
-            c.create_text(4, y0 + r * ch + ch / 2, text=f"{r:02X}",
-                          fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 6))
-        for col in range(cols):
-            c.create_text(x0 + col * cw + cw / 2, y0 - 9,
-                          text=f"{col:02X}", fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 5))
-        for r in range(rows):
+        geom = (w, h, x0, y0, cw, ch)
+        if getattr(self, "_work_geom", None) != geom:
+            c.delete("all")
+            self._work_geom = geom
+            self._work_cells = []
+            self._work_row_labels = []
+            self._work_col_labels = []
+            c.create_text(6, 4, text="SYNTHETIC DRIVER WORK — not PC-98 RAM",
+                          anchor="nw", fill=DOS_LIGHTGRAY,
+                          font=(UI_FONT_FAMILY, 7))
+            for r in range(rows):
+                self._work_row_labels.append(
+                    c.create_text(4, y0 + r * ch + ch / 2, text=f"{r:02X}",
+                                  fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 6)))
             for col in range(cols):
-                v = vals[(r << 5) | col]
-                x = x0 + col * cw
-                y = y0 + r * ch
-                c.create_rectangle(x, y, x + cw - 1, y + ch - 1,
-                                   outline=DOS_DARKGRAY, fill=dos_heat(v))
+                self._work_col_labels.append(
+                    c.create_text(x0 + col * cw + cw / 2, y0 - 9,
+                                  text=f"{col:02X}", fill=DOS_LIGHTGRAY,
+                                  font=(UI_FONT_FAMILY, 5)))
+            for r in range(rows):
+                for col in range(cols):
+                    x = x0 + col * cw
+                    y = y0 + r * ch
+                    self._work_cells.append(
+                        c.create_rectangle(x, y, x + cw - 1, y + ch - 1,
+                                           outline=DOS_DARKGRAY, fill=DOS_BLACK))
+        vals = self._work_values(self._driver_impl())
+        for idx, cell in enumerate(self._work_cells):
+            c.itemconfigure(cell, fill=dos_heat(vals[idx]))
         self._crt_lines(c)
 
     def _scope_draw(self):
         c = self.scope
-        c.delete("all")
         w = max(1, c.winfo_width())
         h = max(1, c.winfo_height())
-        c.create_text(6, 6, text="SCOPE", anchor="nw",
-                      fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 8))
+        if not hasattr(self, "_scope_items"):
+            c.delete("all")
+            self._scope_items = {
+                "title": c.create_text(6, 6, text="SCOPE", anchor="nw",
+                                       fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 8)),
+                "idle_line": c.create_line(0, h / 2, w, h / 2,
+                                           fill=DOS_LIGHTGRAY, state="hidden"),
+                "idle_text": c.create_text(w / 2, h / 2 - 10,
+                                           text="audio idle — press Play",
+                                           fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 9),
+                                           state="hidden"),
+                "halo": c.create_line(0, 0, 0, 0, fill=DOS_BLUE, width=3,
+                                      stipple="gray25", state="hidden"),
+                "red": c.create_line(0, 0, 0, 0, fill=DOS_RED, width=1,
+                                     state="hidden"),
+                "blue": c.create_line(0, 0, 0, 0, fill=DOS_BLUE, width=1,
+                                      state="hidden"),
+                "trace": c.create_line(0, 0, 0, 0, fill=DOS_BRIGHTCYAN, width=1,
+                                       state="hidden"),
+                "peak": c.create_text(w - 6, 6, text="", anchor="ne",
+                                      fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 7)),
+            }
+        items = self._scope_items
+        c.coords(items["title"], 6, 6)
+        c.coords(items["peak"], w - 6, 6)
         if self._audio_snapshot.size < 2:
-            c.create_line(0, h / 2, w, h / 2, fill=DOS_LIGHTGRAY)
-            c.create_text(w / 2, h / 2 - 10, text="audio idle — press Play",
-                          fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 9))
+            c.itemconfigure(items["idle_line"], state="normal")
+            c.coords(items["idle_line"], 0, h / 2, w, h / 2)
+            c.itemconfigure(items["idle_text"], state="normal")
+            c.coords(items["idle_text"], w / 2, h / 2 - 10)
+            for name in ("halo", "red", "blue", "trace"):
+                c.itemconfigure(items[name], state="hidden")
+            c.itemconfigure(items["peak"], text="")
+            self._crt_lines(c)
             return
         a = self._audio_snapshot
         mono = (a[0::2].astype(np.int32) + a[1::2].astype(np.int32)) / 2
@@ -1521,7 +1669,6 @@ class Visualizer:
             return
         mono = mono[-n:]
         peak = int(np.abs(mono).max())
-        # auto-gain so quiet material is still visible
         scale = (h / 2 - 12) / max(1, peak)
         step = max(1, n // max(1, w - 8))
         pts = []
@@ -1529,32 +1676,56 @@ class Visualizer:
             x = 4 + i / (n - 1) * (w - 8)
             y = h / 2 - mono[i] * scale
             pts.extend((x, y))
-        if len(pts) >= 4:
-            if self.crt_on:
-                # chromatic aberration: red and blue ghosts
-                blue = [(x - 1, y) for x, y in zip(pts[0::2], pts[1::2])]
-                red = [(x + 1, y) for x, y in zip(pts[0::2], pts[1::2])]
-                c.create_line(*[v for xy in blue for v in xy],
-                              fill=DOS_BLUE, width=1)
-                c.create_line(*[v for xy in red for v in xy],
-                              fill=DOS_RED, width=1)
-            # blue phosphor halo under the cyan trace
-            c.create_line(*pts, fill=DOS_BLUE, width=3, stipple="gray25")
-            c.create_line(*pts, fill=DOS_BRIGHTCYAN, width=1)
-        c.create_text(w - 6, 6, text=f"peak {peak}", anchor="ne",
-                      fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 7))
+        c.itemconfigure(items["idle_line"], state="hidden")
+        c.itemconfigure(items["idle_text"], state="hidden")
+        c.itemconfigure(items["trace"], state="normal")
+        c.coords(items["trace"], *pts)
+        c.coords(items["halo"], *pts)
+        c.itemconfigure(items["halo"], state="normal")
+        if self.crt_on:
+            blue = [v for x, y in zip(pts[0::2], pts[1::2]) for v in (x - 1, y)]
+            red = [v for x, y in zip(pts[0::2], pts[1::2]) for v in (x + 1, y)]
+            c.coords(items["blue"], *blue)
+            c.coords(items["red"], *red)
+            c.itemconfigure(items["blue"], state="normal")
+            c.itemconfigure(items["red"], state="normal")
+        else:
+            c.itemconfigure(items["blue"], state="hidden")
+            c.itemconfigure(items["red"], state="hidden")
+        c.itemconfigure(items["peak"], text=f"peak {peak}")
         self._crt_lines(c)
 
     def _spectrum_draw(self):
         c = self.spectrum
-        c.delete("all")
         w = max(1, c.winfo_width())
         h = max(1, c.winfo_height())
-        c.create_text(6, 6, text="SPECTRUM", anchor="nw",
-                      fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 8))
+        if not hasattr(self, "_spectrum_items"):
+            c.delete("all")
+            self._spectrum_items = {
+                "title": c.create_text(6, 6, text="SPECTRUM", anchor="nw",
+                                       fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 8)),
+                "idle": c.create_text(w / 2, h / 2, text="audio idle — press Play",
+                                      fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 9),
+                                      state="hidden"),
+                "peak": c.create_text(w - 6, 6, text="", anchor="ne",
+                                      fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 7)),
+                "bars": [],
+            }
+            for i in range(64):
+                self._spectrum_items["bars"].append(
+                    c.create_rectangle(0, 0, 0, 0, outline="", fill=DOS_GREEN,
+                                       state="hidden"))
+        items = self._spectrum_items
+        c.coords(items["title"], 6, 6)
+        c.coords(items["peak"], w - 6, 6)
+        c.coords(items["idle"], w / 2, h / 2)
         if self._audio_snapshot.size < 128:
-            c.create_text(w / 2, h / 2, text="audio idle — press Play",
-                          fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 9))
+            c.itemconfigure(items["idle"], text="audio idle — press Play",
+                            state="normal")
+            for bar in items["bars"]:
+                c.itemconfigure(bar, state="hidden")
+            c.itemconfigure(items["peak"], text="")
+            self._crt_lines(c)
             return
         a = self._audio_snapshot
         left = a[0::2].astype(np.float32)
@@ -1566,9 +1737,12 @@ class Visualizer:
         mono = mono[-n:]
         peak = float(np.abs(mono).max())
         if peak < 1.0:
-            c.create_text(w / 2, h / 2, text="no signal",
-                          fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 9))
+            c.itemconfigure(items["idle"], text="no signal", state="normal")
+            for bar in items["bars"]:
+                c.itemconfigure(bar, state="hidden")
+            self._crt_lines(c)
             return
+        c.itemconfigure(items["idle"], state="hidden")
         mono = mono * np.hanning(n)
         spec = np.abs(np.fft.rfft(mono)) / max(1, n)
         bars = 64
@@ -1588,10 +1762,10 @@ class Visualizer:
                 col = DOS_YELLOW
             else:
                 col = DOS_BRIGHTRED
-            c.create_rectangle(x0, h - 4 - hh, x1, h - 4,
-                               outline="", fill=col)
-        c.create_text(w - 6, 6, text=f"peak {int(peak)}", anchor="ne",
-                      fill=DOS_LIGHTGRAY, font=(UI_FONT_FAMILY, 7))
+            bar = items["bars"][i]
+            c.coords(bar, x0, h - 4 - hh, x1, h - 4)
+            c.itemconfigure(bar, fill=col, state="normal")
+        c.itemconfigure(items["peak"], text=f"peak {int(peak)}")
         self._crt_lines(c)
 
     def _channel_activity(self):
@@ -1741,9 +1915,19 @@ class Visualizer:
         return abs(self.view_t0 - old_t0) > 1e-9
 
     def _refresh(self):
+        playing = False
         try:
             self._frame += 1
             frame = self._frame
+            playing = bool(self.session is not None and self.session.playing)
+            if self._was_playing and not playing:
+                self._ui_dirty = True
+            self._was_playing = playing
+            if self.session is not None and not playing and not self._ui_dirty:
+                # Idle: do not rebuild/update canvas state every 33 ms. This
+                # was a slow Tk/Tcl memory growth source when left on a song.
+                self.root.after(500, self._refresh)
+                return
             if self.session is not None:
                 if _current_tap is not None:
                     if self.tap is not _current_tap:
@@ -1777,7 +1961,7 @@ class Visualizer:
                     self._draw_driver()
                 elif tab == 2 and ((not skip) or frame % 3 == 0):
                     self._draw_work()
-                elif tab == 3 and ((not skip) or frame % 4 == 0):
+                elif tab == 3 and frame % 3 == 0:
                     self._refresh_debug()
                 if (not skip) or frame % 2 == 0:
                     self._scope_draw()
@@ -1800,7 +1984,8 @@ class Visualizer:
                 )
         except Exception as e:
             self.status.config(text=f"UI error: {e}")
-        self.root.after(33, self._refresh)
+        self._ui_dirty = False
+        self.root.after(33 if playing else 500, self._refresh)
 
 
     def _toggle_crt(self):
@@ -1814,20 +1999,23 @@ class Visualizer:
 
     def _crt_lines(self, c):
         try:
-            # Refresh channels (and some other panels) does not delete the
-            # whole canvas, so old scanline items must be removed explicitly.
-            c.delete("crt")
             if not self.crt_on:
+                c.delete("crt")
+                c._crt_cache = None
                 return
             w = max(1, c.winfo_width())
             h = max(1, c.winfo_height())
-            # Only the base scanline layer. The extra blue/red stipple
-            # layers were visually redundant and doubled the item count.
-            for y in range(0, h, 3):
-                c.create_line(0, y, w, y, fill=DOS_BLACK, tags="crt")
-            c.tag_raise("crt")
-            # Keep small labels above the scanline layer so 7px text stays
-            # legible; graphics still get the CRT treatment.
+            # Reuse the scanline items while the canvas size is unchanged.
+            # Recreating hundreds of Canvas items every frame is slow and
+            # leaves Tcl/Tk memory growth over long playback.
+            if getattr(c, "_crt_cache", None) == (w, h) and c.find_withtag("crt"):
+                c.tag_raise("crt")
+            else:
+                c.delete("crt")
+                for y in range(0, h, 3):
+                    c.create_line(0, y, w, y, fill=DOS_BLACK, tags="crt")
+                c.tag_raise("crt")
+                c._crt_cache = (w, h)
             for item in c.find_all():
                 if c.type(item) == "text":
                     c.tag_raise(item)
@@ -1869,6 +2057,7 @@ class Visualizer:
             "drum_atten_db": float(self.rhy_atten_var.get()),
             "loop": bool(self.loop_var.get()),
             "ibgm_remap": self.remap_var.get(),
+            "ibgm_poly": self.poly_var.get(),
             "follow": bool(self.follow_var.get()),
             "zoom": float(self.zoom),
             "geometry": geometry,
@@ -1901,6 +2090,16 @@ class Visualizer:
     def _apply_mute(self):
         if self.tap is not None:
             self.tap.set_mute(self.mute, self.solo, self._ssg_labels())
+
+    def _toggle_debug_mute(self, idx: int):
+        slots = self._channel_slots()
+        if 0 <= idx < len(slots):
+            self._toggle_mute(slots[idx])
+
+    def _toggle_debug_solo(self, idx: int):
+        slots = self._channel_slots()
+        if 0 <= idx < len(slots):
+            self._toggle_solo(slots[idx])
 
     def _toggle_mute(self, key: str):
         if key in self.mute:
@@ -1937,7 +2136,7 @@ class Visualizer:
             key = slots[i]
             r = rows[i] if i < len(rows) else {}
             d["key"].config(text=key)
-            d["midi"].config(text=str(r.get("midi", "-")))
+            d["midi"].config(text=str(r.get("midi", "-")) + ("*" if r.get("borrowed") else ""))
             d["note"].config(text=f"{r.get('note', 0):3d}")
             d["vel"].config(text=f"{r.get('vel', 0):3d}")
             d["prog"].config(text=f"0x{r.get('prog', 0x7F) & 0xFF:02X}")
@@ -1960,13 +2159,11 @@ class Visualizer:
             d["m"].config(text="[M]" if m_on else "[ ]",
                           bg=DOS_RED if m_on else DOS_LIGHTGRAY,
                           fg=DOS_WHITE if m_on else DOS_BLACK,
-                          state="normal",
-                          command=lambda k=key: self._toggle_mute(k))
+                          state="normal")
             d["s"].config(text="[S]" if s_on else "[ ]",
                           bg=DOS_YELLOW if s_on else DOS_LIGHTGRAY,
                           fg=DOS_BLACK,
-                          state="normal",
-                          command=lambda k=key: self._toggle_solo(k))
+                          state="normal")
         for bit, lab in enumerate(self.drum_labels):
             lt = self._drum_last.get(bit, -1.0)
             hot = max(0.0, 1.0 - (now - lt) / 0.5) if now >= lt else 0.0
@@ -2126,6 +2323,7 @@ def main(argv=None) -> int:
                  drum_atten_db=float(st.get("drum_atten_db", 0.0)),
                  loop=bool(st.get("loop", False)),
                  ibgm_remap=st.get("ibgm_remap", "off"),
+                 ibgm_poly=st.get("ibgm_poly", "off"),
                  device=int(st.get("device", 0) or 0),
                  clock=(7_987_200 if profile == "gbgm" else 8_000_000))
     _register_private_font()

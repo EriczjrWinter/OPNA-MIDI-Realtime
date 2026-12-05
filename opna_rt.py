@@ -118,6 +118,8 @@ def main(argv=None) -> int:
                     help="IBGM static ch10-15 remap; GBGM static remap")
     ap.add_argument("--remap-dynamic", action="store_true",
                     help="IBGM dynamic ch10-15 remap (not used by GBGM)")
+    ap.add_argument("--poly", default="off", choices=("off", "borrow", "steal"),
+                    help="IBGM same-channel polyphony: off/borrow/steal (FM 0-5 only)")
     ap.add_argument("--drum-atten-db", type=float, default=0.0)
     ap.add_argument("--clock", type=int, default=0,
                     help="chip clock; 0 = 7,987,200 for gbgm, 8,000,000 otherwise")

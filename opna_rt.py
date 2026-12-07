@@ -20,6 +20,7 @@ from profiles import PROFILES  # noqa: E402
 from rhythm import Rhythm  # noqa: E402
 from smf import parse_smf, first_tempo  # noqa: E402
 from ssg import Ssg3  # noqa: E402
+from version import VERSION  # noqa: E402
 
 
 def init_core(core) -> None:
@@ -90,6 +91,7 @@ def render(profile, events, total_sec: float, sr: int, tail: float) -> bytes:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="OPNA-RT (phase 1, offline)")
+    ap.add_argument("--version", action="version", version=f"OPNA-RT {VERSION}")
     ap.add_argument("midi")
     ap.add_argument("-o", "--out", default="opna.wav")
     ap.add_argument("--chip-mode", choices=("opna", "opn"), default="opna")

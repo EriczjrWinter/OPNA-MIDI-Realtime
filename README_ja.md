@@ -1,10 +1,16 @@
-# OPNA-RT v1.5
+# OPNA-RT v1.5.1
 
 [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md)
 
 Yamaha YM2608 (OPNA) / OPN ファミリ向けのソフトウェア・プレイヤーです。
 OPNA モードは PC-98 ドライバ **NECOPN** と **IBGM** の忠実な再実装、
 OPN モードは汎用の 3 FM + 3 SSG と GBGM 由来のプロファイルです。
+
+## v1.5.1 アップデート
+
+- SMF の tempo 妥当性チェックが狭すぎる問題を修正；
+- 24-bit tempo 全体を受理し、低速テンポのドライバ出力 MIDI が 120 BPM 扱いにならない；
+- `tick_to_sec` で 0 tempo を保護。
 
 ## v1.5 ハイライト
 

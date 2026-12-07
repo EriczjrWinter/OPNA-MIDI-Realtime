@@ -1,10 +1,16 @@
-# OPNA-RT v1.5
+# OPNA-RT v1.5.1
 
 [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md)
 
 A software player for the Yamaha YM2608 (OPNA) and OPN family. OPNA modes use
 faithful reimplementations of two PC-98 drivers: **NECOPN** and **IBGM**.
 OPN mode keeps a generic 3 FM + 3 SSG voice layout and a GBGM-derived profile.
+
+## v1.5.1 update
+
+- Fixed the overly narrow SMF tempo validation.
+- Accepts the full 24-bit tempo range, so slow-tempo driver MIDI files are no longer replayed at 120 BPM.
+- Guarded `tick_to_sec` against zero tempo.
 
 ## v1.5 highlights
 

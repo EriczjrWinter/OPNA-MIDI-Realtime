@@ -1,10 +1,16 @@
-# OPNA-RT v1.5
+# OPNA-RT v1.5.1
 
 [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md)
 
 OPNA（YM2608）软件播放器：NECOPN 的完整驱动 + IBGM 的原生复刻，外加
 OPN 模式的 3 FM + 3 SSG 和 GBGM 的 SSG 鼓。WOPN 只用于 OPN 模式；
 OPNA 的 NECOPN / IBGM 不再依赖 WOPN。
+
+## v1.5.1 更新
+
+- 修复 SMF tempo 合法性检查过窄的问题；
+- 支持完整 24-bit tempo 范围，慢速驱动导出的 MIDI 不再被当成 120 BPM；
+- `tick_to_sec` 对 0 tempo 做保护，避免时间跳变和除零。
 
 ## v1.5 更新
 

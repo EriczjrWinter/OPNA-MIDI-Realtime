@@ -797,8 +797,9 @@ class GbgmPlayer:
                 self._w(treg + 1, (tone >> 8) & 0x0F)
 
     # -- 主循环 ------------------------------------------------------------
-    def render(self, data, max_ticks=20000):
+    def render(self, data, max_ticks=None):
         div, evs, end_tick = parse_smf(data)
+        limit = int(max_ticks) if max_ticks is not None else end_tick + 1
         self.chmap = _plan_channels(evs) if self.remap_channels else {}
         self.out = []
         self.cur_tick = 0
@@ -807,7 +808,7 @@ class GbgmPlayer:
         i = 0
         tick = 0
         n = len(evs)
-        while tick < max_ticks:
+        while tick < limit:
             tick += 1
             self.cur_tick = tick          # 鼓引擎的每 tick 写也要盖当前 tick 的时间戳
             self._int14()
@@ -829,7 +830,7 @@ class GbgmPlayer:
         return self.out
 
 
-def build_events(data, max_ticks=20000):
+def build_events(data, max_ticks=None):
     p = GbgmPlayer()
     return p.render(data, max_ticks=max_ticks)
 
@@ -838,7 +839,8 @@ def main():
     ap = argparse.ArgumentParser(description='GBGM 复刻：GM MIDI → OPN 寄存器流/WAV')
     ap.add_argument('song')
     ap.add_argument('out', nargs='?', default=None)
-    ap.add_argument('--max-ticks', type=int, default=20000)
+    ap.add_argument('--max-ticks', type=int, default=None,
+                    help='默认按 MIDI 最后一 tick 播完，不截断')
     ap.add_argument('--dump-regs', default=None)
     ap.add_argument('--tick-rate', type=float, default=None,
                     help='每秒多少 tick（默认按曲子第一个 tempo 与 division 换算）')
